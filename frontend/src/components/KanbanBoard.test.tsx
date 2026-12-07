@@ -28,6 +28,12 @@ describe("KanbanBoard", () => {
     expect(savedBoards()).toHaveLength(0);
   });
 
+  it("shows card counts with the right singular and plural", async () => {
+    await renderBoard();
+    expect(within(screen.getByTestId("column-col-review")).getByText("1 card")).toBeInTheDocument();
+    expect(within(screen.getByTestId("column-col-backlog")).getByText("2 cards")).toBeInTheDocument();
+  });
+
   it("shows a loading state before the board arrives", () => {
     render(<KanbanBoard onLogout={() => {}} />);
     expect(screen.getByText(/loading board/i)).toBeInTheDocument();
