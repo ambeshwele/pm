@@ -4,6 +4,10 @@ A single-board Kanban web app with a built-in AI assistant. Sign in, organise ca
 
 ![Next.js](https://img.shields.io/badge/frontend-Next.js%2016-black) ![FastAPI](https://img.shields.io/badge/backend-FastAPI-009688) ![Claude](https://img.shields.io/badge/AI-Claude%20API-d97757) ![SQLite](https://img.shields.io/badge/db-SQLite-003b57) ![Docker](https://img.shields.io/badge/runs%20in-Docker-2496ed)
 
+![Kanban Studio: the AI chat sidebar has just added a "Write release notes" card to Backlog and moved "Prototype analytics view" to In Progress](docs/images/screenshot.png)
+
+*The AI assistant adding a card and moving another in one request. The board updates as soon as the reply arrives.*
+
 ## Contents
 
 - [Features](#features)
