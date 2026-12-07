@@ -309,9 +309,11 @@ Fonts: Space Grotesk for headings, Manrope for body text.
 | Backend (pytest) | `cd backend && uv run pytest` | Health, auth, board API and validation, per-user isolation, persistence, chat route with Claude mocked (replies, saved changes, invalid boards, refusals, request contents) |
 | Live AI (pytest) | `cd backend && uv run --env-file ../.env pytest` | Real Claude calls: answers a question, adds a card, moves a card using conversation history. Skipped without a key |
 | Frontend unit (Vitest) | `cd frontend && npm run test:unit` | Board logic, login flow, board editing and saving, chat sidebar (history, replies, board refresh, errors, loading state) with `fetch` mocked |
-| End-to-end (Playwright) | `cd frontend && npm run test:e2e` | Chromium against the container on port 8080: sign-in; adding, editing, renaming, deleting and dragging, each surviving a reload; chat updating the board (with `/api/chat` mocked, so no key needed) |
+| End-to-end (Playwright) | `cd frontend && npm run test:e2e` | Chromium against a throwaway test container on port 8081: sign-in; adding, editing, renaming, deleting and dragging, each surviving a reload; chat updating the board (with `/api/chat` mocked, so no key needed) |
 
-End-to-end tests reset the stored board to the default before each test and run one at a time because they share it. Set `PLAYWRIGHT_BASE_URL` to test another address. The first run may need `npx playwright install chromium`.
+End-to-end tests build the current code into a `pm-test` image, start it as a throwaway container on port 8081 (no volume, no API key), and remove it when they finish, so **your board in the app on port 8080 is never touched**. Docker must be running. The tests reset that container's board before each test and run one at a time because they share it.
+
+Setting `PLAYWRIGHT_BASE_URL` skips the test container and runs against that address instead. Warning: the tests then reset the board on that server. The first run may need `npx playwright install chromium`.
 
 ## Configuration
 
@@ -326,7 +328,7 @@ Ports and names used by the scripts:
 | Item | Value |
 |---|---|
 | App URL | http://localhost:8080 (host 8080 -> container 8000) |
-| Image / container | `pm` / `pm` |
+| Image / container | `pm` / `pm` (e2e tests use `pm-test` on port 8081) |
 | Data volume | `pm-data` mounted at `/app/data` |
 
 ## Troubleshooting

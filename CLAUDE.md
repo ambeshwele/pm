@@ -31,7 +31,7 @@ npm run dev                 # http://localhost:3000, /api proxied to localhost:8
 npm run lint
 npm run test:unit           # Vitest (jsdom), src/**/*.test.ts(x)
 npx vitest run src/lib/kanban.test.ts   # single file
-npm run test:e2e            # Playwright against the container on localhost:8080 (run scripts/start.sh first)
+npm run test:e2e            # Playwright: builds and runs a throwaway pm-test container on 8081, removes it after
 npm run test:all
 ```
 
@@ -55,7 +55,7 @@ Test hooks: `data-testid="column-<columnId>"` and `data-testid="card-<cardId>"`;
 
 ## Backend
 
-Run `uv sync` / `uv run pytest` in `backend/` (see `backend/AGENTS.md`). Use host port 8080 for the app: ports 8000 and 3000 are taken by unrelated local apps (so e2e must not reuse a dev server on 3000).
+Run `uv sync` / `uv run pytest` in `backend/` (see `backend/AGENTS.md`). Use host port 8080 for the app: ports 8000 and 3000 are taken by unrelated local apps (so e2e must not reuse a dev server on 3000). Never run e2e tests, screenshot scripts or board resets against 8080: it holds the user's real board. Use the pm-test container on 8081.
 
 ## Planned backend (not built yet)
 

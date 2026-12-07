@@ -10,7 +10,7 @@ npm run dev            # http://localhost:3000; /api/* rewritten to the containe
 npm run build
 npm run lint
 npm run test:unit      # Vitest + Testing Library (jsdom), src/**/*.test.ts(x)
-npm run test:e2e       # Playwright (chromium) against the container on localhost:8080 (start it first); override with PLAYWRIGHT_BASE_URL
+npm run test:e2e       # Playwright (chromium) against a throwaway pm-test container on 8081 (built and removed by tests/global-setup.ts); PLAYWRIGHT_BASE_URL targets another server instead (and resets its board)
 npm run test:all
 ```
 
@@ -88,6 +88,7 @@ Colors come from CSS variables in `globals.css` and are used as Tailwind arbitra
 - `tests/chat.spec.ts` - `/api/chat` mocked with `page.route`: reply updates the board without reload; failure shows the error
 - `tests/auth.spec.ts` - login form first, wrong password, session survives reload, logout
 - `tests/helpers.ts` - `signIn`, `signInToBoard`, `openFreshBoard` (API login + board reset), `dragCardToColumn`
+- `tests/global-setup.ts` - builds image `pm-test` from the repo, runs it on port 8081 with no volume or API key, waits for `/api/health`, removes it after the run. Never point tests at the real app on 8080: they reset the board
 - Playwright runs with `workers: 1` because tests share the stored board
 
 Selector gotchas: a disabled `useSortable` sets `aria-disabled` on the card, so drag props are not applied while editing; cards get `role="button"` from dnd-kit, so the card's accessible name includes its Remove button text (use `exact: true` for the Remove button); the board `<header>` sits inside `<main>`, so it has no `banner` role in browsers; Next adds an empty `role="alert"` route announcer, so match the login error by text; dnd-kit adds a `role="status"` live region, so look for the chat "Thinking..." status inside the sidebar.
