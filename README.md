@@ -1,170 +1,191 @@
- # Project Management MVP
+# Kanban Studio - Project Management MVP
 
-A Kanban board web app with AI chat. Sign in, manage cards across renamable columns with drag and drop, and ask an AI assistant to create, edit or move cards.
+A single-board Kanban web app with a built-in AI assistant. Sign in, organise cards across five renamable columns with drag and drop, edit cards inline, and ask Claude in a chat sidebar to add, edit, move or delete cards for you. Every change is saved to SQLite, and the whole app runs locally in one Docker container.
 
-## Status
+![Next.js](https://img.shields.io/badge/frontend-Next.js%2016-black) ![FastAPI](https://img.shields.io/badge/backend-FastAPI-009688) ![Claude](https://img.shields.io/badge/AI-Claude%20API-d97757) ![SQLite](https://img.shields.io/badge/db-SQLite-003b57) ![Docker](https://img.shields.io/badge/runs%20in-Docker-2496ed)
 
-All 10 parts of [docs/PLAN.md](docs/PLAN.md) are built.
+## Contents
 
-- `frontend/` - Next.js Kanban board with sign-in, card editing, saved state and an AI chat sidebar, built as a static export
-- `backend/` - FastAPI: sign-in API, board API backed by SQLite, AI chat API, `/api/health`, and the frontend build at `/`
-- `scripts/` - start/stop scripts for Mac, Linux and Windows
+- [Features](#features)
+- [Quick start](#quick-start)
+- [Using the app](#using-the-app)
+- [Architecture](#architecture)
+- [How the AI assistant works](#how-the-ai-assistant-works)
+- [API reference](#api-reference)
+- [Data model and database](#data-model-and-database)
+- [Project structure](#project-structure)
+- [Development](#development)
+- [Testing](#testing)
+- [Configuration](#configuration)
+- [Troubleshooting](#troubleshooting)
+- [Limitations and next steps](#limitations-and-next-steps)
+- [Further documentation](#further-documentation)
 
-## Stack
+## Features
 
-- Frontend: Next.js (static export), React, Tailwind, dnd-kit
-- Backend: Python FastAPI, managed with uv
-- Database: SQLite, created on first start
-- AI: Claude API (Anthropic Python SDK), model `claude-opus-5-5` at medium effort
-- Packaging: single Docker container, run locally
+- **Sign-in**: a login screen guards the board. The session is kept in a signed, HTTP-only cookie, so you stay signed in across page reloads.
+- **Kanban board**: five fixed columns (Backlog, Discovery, In Progress, Review, Done). Each column can be renamed inline.
+- **Cards**: add, edit (title and details), delete, and reorder or move cards between columns by drag and drop.
+- **Persistence**: every change is saved immediately to a SQLite database stored in a Docker volume, so the board survives reloads and container restarts.
+- **AI chat sidebar**: talk to Claude about your board. It can answer questions and make several changes in one request ("add three cards for the launch to Backlog and move the analytics card to Review"). Changes appear on the board straight away, without a reload.
+- **Safe AI changes**: every board the AI returns is validated before it is saved. An invalid change is rejected and the reply tells you it was not applied.
+- **Multi-user ready**: the database supports many users with one board each, even though the MVP has a single hardcoded user.
 
-## Setup
+## Quick start
 
-Create `.env` in the project root:
+### Prerequisites
+
+- [Docker](https://docs.docker.com/get-docker/)
+- An [Anthropic API key](https://console.anthropic.com/) for the AI chat
+
+### 1. Clone and configure
+
+```bash
+git clone https://github.com/ambeshwele/pm.git
+cd pm
+```
+
+Create a `.env` file in the project root:
 
 ```
 ANTHROPIC_API_KEY=your-key
 ```
 
-Optional: `SESSION_SECRET` to keep sign-ins across restarts.
+`.env` is gitignored. Never commit your key.
 
-MVP sign-in credentials: `user` / `password`.
-
-## Frontend development
+### 2. Start
 
 ```bash
-cd frontend
-npm install
-npm run dev        # http://localhost:3000, /api proxied to the container on 8080
-npm run test:unit  # Vitest
-npm run test:e2e   # Playwright against the running container (./scripts/start.sh first)
+./scripts/start.sh        # Mac / Linux
+.\scripts\start.ps1       # Windows PowerShell
 ```
 
-## Backend development
+The script builds the `pm` image, replaces any running `pm` container, and starts a new one with `.env` loaded and the database in the `pm-data` volume.
+
+### 3. Open
+
+Go to **http://localhost:8080** and sign in with:
+
+| Username | Password |
+|---|---|
+| `user` | `password` |
+
+### 4. Stop
 
 ```bash
-cd backend
-uv sync
-uv run pytest
+./scripts/stop.sh         # Mac / Linux
+.\scripts\stop.ps1        # Windows PowerShell
 ```
 
-## Running the app
+Stopping removes the container but keeps the `pm-data` volume, so your board is still there next time. To start from a clean board, also run `docker volume rm pm-data`.
 
-Requires Docker.
+## Using the app
 
-```bash
-./scripts/start.sh   # Mac/Linux (scripts\start.ps1 on Windows)
-./scripts/stop.sh    # Mac/Linux (scripts\stop.ps1 on Windows)
+| Task | How |
+|---|---|
+| Rename a column | Click its title, type, then press Enter or click away |
+| Add a card | "Add a card" at the bottom of a column, fill in a title and optional details, then "Add card" |
+| Edit a card | "Edit" on the card, change the title or details, then "Save" (or "Cancel") |
+| Delete a card | "Remove" on the card |
+| Move a card | Drag it to another position or column |
+| Chat with the AI | "AI chat" in the header opens the sidebar; type a message and press Enter or "Send" |
+| Sign out | "Log out" in the header |
+
+Example chat requests:
+
+- "What is in progress right now?"
+- "Add a card called Write release notes to Backlog with details: cover the new chat sidebar."
+- "Rename the Discovery column to Research."
+- "Move every card in Review to Done."
+- "Now move the card you just added to In Progress." (the assistant remembers the conversation)
+
+The conversation is kept in the browser for the current page and is cleared on reload. The board itself is always saved on the server.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Browser
+        UI["Next.js static app<br/>Kanban board + chat sidebar"]
+    end
+    subgraph Docker["Docker container (port 8000, host 8080)"]
+        API["FastAPI<br/>/api/auth, /api/board, /api/chat"]
+        Static["Static files at /<br/>(Next.js export)"]
+        DB[("SQLite<br/>/app/data/app.db<br/>pm-data volume")]
+    end
+    Claude["Claude API<br/>claude-opus-5-5"]
+
+    UI -- "HTML/JS/CSS" --> Static
+    UI -- "JSON + session cookie" --> API
+    API --> DB
+    API -- "board + conversation" --> Claude
+    Claude -- "reply + optional new board" --> API
 ```
 
-The app is served at http://localhost:8080. The start script builds the image and runs the container with `.env` loaded and the database stored in a Docker volume, so the board survives restarts.
+- **One container, one origin.** FastAPI serves both the API under `/api` and the statically exported Next.js app at `/`, so there is no CORS to configure.
+- **Frontend**: Next.js 16 (App Router) with `output: "export"`, React 19, Tailwind CSS 4, and dnd-kit for drag and drop. It runs entirely in the browser and talks to the API with `fetch`.
+- **Backend**: Python 3.13 FastAPI app managed with [uv](https://docs.astral.sh/uv/). Session cookies use Starlette's `SessionMiddleware`.
+- **Database**: SQLite through Python's built-in `sqlite3`, created automatically on first start.
+- **AI**: the Anthropic Python SDK calls `claude-opus-5-5` with medium effort and structured outputs.
+- **Build**: a multi-stage `Dockerfile`. A Node 24 stage builds the frontend, then a uv Python 3.13 stage installs the backend, copies the build into `backend/static/`, and runs uvicorn.
 
-## Project layout
+### Request flow for a board change
 
-```
-frontend/            Next.js app, built as a static export
-backend/
-  pyproject.toml     uv project
-  app/
-    main.py          FastAPI app, mounts /api routers and the static site at /
-    auth.py          login, logout, current-user dependency
-    board.py         board read/write routes
-    chat.py          AI chat route
-    ai.py            Claude API client, prompt and structured output model
-    db.py            SQLite connection and table creation
-    models.py        Pydantic models (Board, Column, Card, chat request/response)
-  tests/             pytest tests
-scripts/             start/stop scripts
-Dockerfile
-docs/                plan and design documents
-```
+1. The board loads with `GET /api/board`. On first read the user gets the default demo board.
+2. Each change in the UI (drag, rename, add, edit, delete) updates the screen at once and sends the whole board with `PUT /api/board`.
+3. The backend validates the board and replaces the stored JSON document.
 
-## Implementation
+## How the AI assistant works
 
-### Docker
+1. The sidebar sends `POST /api/chat` with `{"message", "history"}`, where `history` is the earlier turns of the conversation.
+2. The backend loads the user's current board and calls Claude with:
+   - a system prompt that explains the board format and the rules: it may create, edit, move, reorder and delete cards and rename columns, but may not add, remove or reorder columns; it must keep existing ids and give new cards unique ids
+   - the earlier conversation, then a final user turn holding the current board JSON followed by the new message
+3. Claude answers with **structured output** matching a Pydantic model:
 
-Multi-stage `Dockerfile`:
+   ```python
+   class ChatResult(BaseModel):
+       reply: str              # text shown in the chat
+       board: AIBoard | None   # full updated board, or None if nothing changed
+   ```
 
-1. Node stage runs `npm ci && npm run build` in `frontend/`. `next.config.ts` sets `output: "export"`, so the build is plain HTML/JS/CSS in `frontend/out/`.
-2. Python stage installs dependencies with `uv sync --frozen`, copies `backend/` and the `frontend/out/` build into `backend/static/`, and runs `uv run uvicorn app.main:app --host 0.0.0.0 --port 8000`.
+   Structured outputs do not allow map-shaped objects, so `AIBoard` lists cards as an array. The backend converts it back to the stored shape.
+4. The backend then:
+   - returns the reply alone if `board` is `None`
+   - otherwise validates the board. A valid board is saved and returned; an invalid one is discarded and the reply gets the note "(The board change was not valid, so it was not applied.)"
+   - returns a fixed polite reply if Claude refuses the request
+5. If a board comes back, the sidebar hands it to the Kanban board, which shows it immediately. It is not saved again, since the backend already did.
 
-### Serving
-
-FastAPI registers the `/api` routers first, then mounts `backend/static/` at `/` with `StaticFiles(html=True)`. During frontend development, `npm run dev` can proxy `/api` to the backend on port 8080.
-
-### Database
-
-SQLite file at `DATABASE_PATH` (default `data/app.db`), created on startup if missing. Each user's board is stored as one JSON document. See [docs/DATABASE.md](docs/DATABASE.md) and [docs/schema.json](docs/schema.json).
-
-### Authentication
-
-- `POST /api/auth/login` checks the credentials against the hardcoded `user` / `password`.
-- On success the backend stores the username in a signed, HTTP-only session cookie (Starlette `SessionMiddleware`, signed with `SESSION_SECRET`).
-- A `current_user` dependency reads the cookie and returns `401` when it is missing. Every board and chat route depends on it.
-- The frontend calls `GET /api/auth/me` on load and shows the login form on `401`.
-
-### Board persistence
-
-- The frontend loads the board with `GET /api/board` and keeps it in React state as `BoardData`.
-- After each change (move, edit, add, delete, rename column) the frontend sends the full board with `PUT /api/board`.
-- The backend validates the body against the `Board` Pydantic model and replaces the stored JSON.
-
-### AI chat
-
-`POST /api/chat` takes the user's message and the conversation history. `ai.py` calls Claude:
+The core call (`backend/app/ai.py`):
 
 ```python
-response = client.messages.parse(
+client.messages.parse(
     model="claude-opus-5-5",
     max_tokens=16000,
     output_config={"effort": "medium"},
     system=SYSTEM_PROMPT,
-    messages=[*history, {"role": "user", "content": f"Board:\n{board_json}\n\n{message}"}],
+    messages=[*history, {"role": "user", "content": f"Current board:\n{board_json}\n\n{message}"}],
     output_format=ChatResult,
 )
 ```
 
-- `SYSTEM_PROMPT` explains the board format and tells Claude it can create, edit, move or delete cards and rename columns.
-- `ChatResult` is a Pydantic model with `reply: str` and `board: AIBoard | None`. `AIBoard` lists cards as an array (structured outputs do not allow maps); the backend converts it to `Board` and validates it. An invalid board is not saved and the reply says so.
-- When `response.parsed_output.board` is set, the backend saves it and returns it; the chat sidebar passes it to the board, which replaces its state so the UI refreshes.
-- If `stop_reason` is `"refusal"`, the route returns the refusal as the reply with no board change.
-- The client reads `ANTHROPIC_API_KEY` from the environment.
-- Conversation history is kept in the frontend only and sent with each request; it is not stored in the database.
+## API reference
 
-## API
-
-All routes are under `/api` and use JSON. Routes other than `/api/health` and `/api/auth/login` require a signed-in session and return `401` otherwise.
+All routes are under `/api` and use JSON. Every route except `/api/health` and `/api/auth/login` needs a signed-in session and returns `401` without one.
 
 | Method | Path | Body | Response |
 |---|---|---|---|
 | GET | `/api/health` | - | `{"status": "ok"}` |
-| POST | `/api/auth/login` | `{"username", "password"}` | `200` and session cookie, or `401` |
-| POST | `/api/auth/logout` | - | `200`, clears the session cookie |
-| GET | `/api/auth/me` | - | `{"username"}` |
-| GET | `/api/board` | - | Board |
-| PUT | `/api/board` | Board | Saved board |
-| POST | `/api/chat` | `{"message", "history"}` | `{"reply", "board"}` |
+| POST | `/api/auth/login` | `{"username", "password"}` | `{"username"}` plus a session cookie, or `401` |
+| POST | `/api/auth/logout` | - | `{"status": "ok"}`, clears the session |
+| GET | `/api/auth/me` | - | `{"username"}` or `401` |
+| GET | `/api/board` | - | The user's board |
+| PUT | `/api/board` | Board | The saved board, or `422` if invalid |
+| POST | `/api/chat` | `{"message", "history"}` | `{"reply", "board"}` (`board` is `null` when unchanged) |
 
-Board (same shape as `BoardData` in `frontend/src/lib/kanban.ts`):
+`history` is a list of `{"role": "user" | "assistant", "content": "..."}`.
 
-```json
-{
-  "columns": [
-    { "id": "col-backlog", "title": "Backlog", "cardIds": ["card-1"] }
-  ],
-  "cards": {
-    "card-1": { "id": "card-1", "title": "Align roadmap themes", "details": "Draft quarterly themes." }
-  }
-}
-```
-
-Chat:
-
-- `history` is a list of prior turns: `[{"role": "user" | "assistant", "content": "..."}]`
-- `reply` is the assistant's text answer
-- `board` is the updated board when the AI changed it, otherwise `null`
-
-Example:
+Try it with curl while the container is running:
 
 ```bash
 curl -c jar -X POST localhost:8080/api/auth/login -H 'Content-Type: application/json' \
@@ -174,21 +195,158 @@ curl -b jar -X POST localhost:8080/api/chat -H 'Content-Type: application/json' 
   -d '{"message": "Move card-1 to Done", "history": []}'
 ```
 
+FastAPI also serves interactive API docs at http://localhost:8080/docs.
+
+## Data model and database
+
+The board is one JSON document with the same shape in the frontend (`BoardData`), the API and the database:
+
+```json
+{
+  "columns": [
+    { "id": "col-backlog", "title": "Backlog", "cardIds": ["card-1"] },
+    { "id": "col-done", "title": "Done", "cardIds": [] }
+  ],
+  "cards": {
+    "card-1": { "id": "card-1", "title": "Align roadmap themes", "details": "Draft quarterly themes." }
+  }
+}
+```
+
+- Column order is the order of `columns`; card order within a column is the order of `cardIds`.
+- The backend rejects a board (`422`) unless column ids are unique, every card's `id` matches its key, and every card appears in exactly one column.
+
+SQLite tables:
+
+```sql
+users  (id, username UNIQUE, created_at)
+boards (id, user_id UNIQUE -> users.id, data TEXT /* board JSON */, updated_at)
+```
+
+Storing the board as one document keeps reads and writes simple: the UI and the AI always work with the whole board, and ordering needs no position columns. See [docs/DATABASE.md](docs/DATABASE.md) for the reasoning, trade-offs and how to support more users and boards, and [docs/schema.json](docs/schema.json) for the JSON Schema.
+
+## Project structure
+
+```
+.
+├── Dockerfile                 Multi-stage build: Node builds the frontend, uv/Python runs the backend
+├── .env                       Your ANTHROPIC_API_KEY (not committed)
+├── scripts/                   start/stop scripts for Mac, Linux (.sh) and Windows (.ps1)
+├── docs/
+│   ├── PLAN.md                10-part implementation plan with checklists
+│   ├── DATABASE.md            Database design
+│   └── schema.json            JSON Schema for the stored board
+├── backend/
+│   ├── pyproject.toml, uv.lock
+│   ├── app/
+│   │   ├── main.py            FastAPI app: session middleware, routers, static site at /
+│   │   ├── auth.py            Login, logout, /me, current_user dependency
+│   │   ├── board.py           GET/PUT /api/board
+│   │   ├── chat.py            POST /api/chat: calls the AI, validates and saves board changes
+│   │   ├── ai.py              Claude client, system prompt, structured-output call
+│   │   ├── db.py              SQLite setup, users, board load/save, default board seeding
+│   │   ├── models.py          Pydantic models: Board, Card, Column, chat and AI models
+│   │   └── default_board.json Demo board given to a new user
+│   └── tests/                 pytest suite
+└── frontend/
+    ├── next.config.ts         Static export; dev-only /api proxy to localhost:8080
+    ├── src/app/page.tsx       Shows the login form or the board depending on the session
+    ├── src/lib/               API helpers (api.ts), board types and move logic (kanban.ts)
+    ├── src/components/        KanbanBoard, KanbanColumn, KanbanCard, NewCardForm,
+    │                          LoginForm, ChatSidebar (with Vitest tests)
+    └── tests/                 Playwright end-to-end tests
+```
+
+## Development
+
+### Backend
+
+Requires [uv](https://docs.astral.sh/uv/getting-started/installation/).
+
+```bash
+cd backend
+uv sync                                  # install dependencies into .venv
+uv run pytest                            # run tests (AI mocked)
+uv run --env-file ../.env pytest         # also run the live Claude tests
+```
+
+### Frontend
+
+Requires Node.js 24. The frontend needs the API, so start the container first (`./scripts/start.sh`).
+
+```bash
+cd frontend
+npm install
+npm run dev          # http://localhost:3000 with hot reload; /api is proxied to localhost:8080
+npm run lint
+npm run build        # static export to frontend/out/
+```
+
+After changing frontend or backend code, rerun `./scripts/start.sh` to rebuild the container.
+
+### Styling
+
+Colours are CSS variables in `frontend/src/app/globals.css`, used as Tailwind arbitrary values such as `text-[var(--navy-dark)]`:
+
+| Variable | Colour | Used for |
+|---|---|---|
+| `--accent-yellow` | `#ecad0a` | Accent lines, highlights |
+| `--primary-blue` | `#209dd7` | Links, key sections |
+| `--secondary-purple` | `#753991` | Submit buttons, important actions |
+| `--navy-dark` | `#032147` | Headings |
+| `--gray-text` | `#888888` | Labels, supporting text |
+
+Fonts: Space Grotesk for headings, Manrope for body text.
+
 ## Testing
 
-- Backend: `cd backend && uv run pytest`. Tests use a temporary SQLite file and FastAPI's `TestClient`; AI tests mock the Claude client; three live tests run only when `ANTHROPIC_API_KEY` is set (`uv run --env-file ../.env pytest`).
-- Frontend: Vitest unit tests and Playwright end-to-end tests (see Frontend development). The Playwright chat tests mock `/api/chat`, so they need no key.
+| Suite | Command | What it covers |
+|---|---|---|
+| Backend (pytest) | `cd backend && uv run pytest` | Health, auth, board API and validation, per-user isolation, persistence, chat route with Claude mocked (replies, saved changes, invalid boards, refusals, request contents) |
+| Live AI (pytest) | `cd backend && uv run --env-file ../.env pytest` | Real Claude calls: answers a question, adds a card, moves a card using conversation history. Skipped without a key |
+| Frontend unit (Vitest) | `cd frontend && npm run test:unit` | Board logic, login flow, board editing and saving, chat sidebar (history, replies, board refresh, errors, loading state) with `fetch` mocked |
+| End-to-end (Playwright) | `cd frontend && npm run test:e2e` | Chromium against the container on port 8080: sign-in; adding, editing, renaming, deleting and dragging, each surviving a reload; chat updating the board (with `/api/chat` mocked, so no key needed) |
 
-## Environment variables
+End-to-end tests reset the stored board to the default before each test and run one at a time because they share it. Set `PLAYWRIGHT_BASE_URL` to test another address. The first run may need `npx playwright install chromium`.
 
-| Name | Required | Default | Purpose |
+## Configuration
+
+| Variable | Required | Default | Purpose |
 |---|---|---|---|
-| `ANTHROPIC_API_KEY` | Yes | - | Claude API key |
-| `SESSION_SECRET` | No | random per process | Signs the session cookie |
-| `DATABASE_PATH` | No | `data/app.db` | SQLite file location |
+| `ANTHROPIC_API_KEY` | Yes, for chat | - | Claude API key |
+| `SESSION_SECRET` | No | Random per process | Signs session cookies. Set it to keep users signed in across restarts |
+| `DATABASE_PATH` | No | `data/app.db` (`/app/data/app.db` in Docker) | SQLite file location |
 
-## Docs
+Ports and names used by the scripts:
 
-- [AGENTS.md](AGENTS.md) - requirements, technical decisions, coding standards
-- [docs/PLAN.md](docs/PLAN.md) - implementation plan
-- [docs/DATABASE.md](docs/DATABASE.md), [docs/schema.json](docs/schema.json) - database design and board JSON schema
+| Item | Value |
+|---|---|
+| App URL | http://localhost:8080 (host 8080 -> container 8000) |
+| Image / container | `pm` / `pm` |
+| Data volume | `pm-data` mounted at `/app/data` |
+
+## Troubleshooting
+
+- **Port 8080 already in use**: change the host port in `scripts/start.sh` (or `start.ps1`), for example `-p 8081:8000`, and open that port instead.
+- **Chat says it could not reach the AI**: check that `.env` holds a valid `ANTHROPIC_API_KEY`, then restart with `./scripts/start.sh`. Run `docker logs pm` for details.
+- **Signed out after a restart**: expected unless `SESSION_SECRET` is set in `.env`.
+- **Want a fresh board**: `./scripts/stop.sh`, then `docker volume rm pm-data`, then `./scripts/start.sh`.
+- **`npm run dev` shows API errors**: the dev server proxies `/api` to the container, so the container must be running on port 8080.
+
+## Limitations and next steps
+
+This is an MVP meant to run locally.
+
+- Sign-in is a demo: one hardcoded user (`user` / `password`), no sign-up, no password hashing. Do not expose it to the internet as is.
+- One board per user, with a fixed set of five columns.
+- Chat history lives in the browser and is lost on reload.
+- If two tabs edit at once, the last save wins.
+
+The schema is ready for real users (add a `password_hash` column) and for several boards per user (drop the unique constraint on `boards.user_id` and add a name). See [docs/DATABASE.md](docs/DATABASE.md).
+
+## Further documentation
+
+- [docs/PLAN.md](docs/PLAN.md) - how the project was built, part by part, with tests and success criteria
+- [docs/DATABASE.md](docs/DATABASE.md) - database design
+- [AGENTS.md](AGENTS.md) - business requirements, technical decisions and coding standards
+- [backend/AGENTS.md](backend/AGENTS.md), [frontend/AGENTS.md](frontend/AGENTS.md), [scripts/AGENTS.md](scripts/AGENTS.md) - detailed notes on each part of the code
