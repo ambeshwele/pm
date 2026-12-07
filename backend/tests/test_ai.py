@@ -1,0 +1,146 @@
+import json
+import os
+from types import SimpleNamespace
+
+import pytest
+
+from app import ai, db
+from app.chat import INVALID_BOARD_NOTE
+from app.models import AIBoard, ChatResult
+
+live = pytest.mark.skipif(not os.environ.get("ANTHROPIC_API_KEY"), reason="ANTHROPIC_API_KEY not set")
+
+
+class FakeMessages:
+    def __init__(self, result, stop_reason):
+        self.result = result
+        self.stop_reason = stop_reason
+        self.calls = []
+
+    def parse(self, **kwargs):
+        self.calls.append(kwargs)
+        return SimpleNamespace(parsed_output=self.result, stop_reason=self.stop_reason)
+
+
+def fake_ai(monkeypatch, result, stop_reason="end_turn"):
+    messages = FakeMessages(result, stop_reason)
+    monkeypatch.setattr(ai, "get_client", lambda: SimpleNamespace(messages=messages))
+    return messages
+
+
+def ai_board(board: dict) -> AIBoard:
+    return AIBoard(columns=board["columns"], cards=list(board["cards"].values()))
+
+
+def chat(client, message, history=()):
+    return client.post("/api/chat", json={"message": message, "history": list(history)})
+
+
+def test_reply_only_leaves_board_unchanged(monkeypatch, signed_in):
+    before = signed_in.get("/api/board").json()
+    fake_ai(monkeypatch, ChatResult(reply="You have 8 cards.", board=None))
+    response = chat(signed_in, "How many cards?")
+    assert response.status_code == 200
+    assert response.json() == {"reply": "You have 8 cards.", "board": None}
+    assert signed_in.get("/api/board").json() == before
+
+
+def test_board_update_is_saved_and_returned(monkeypatch, signed_in):
+    board = signed_in.get("/api/board").json()
+    board["columns"][0]["cardIds"].remove("card-1")
+    board["columns"][4]["cardIds"].append("card-1")
+    fake_ai(monkeypatch, ChatResult(reply="Moved it.", board=ai_board(board)))
+
+    response = chat(signed_in, "Move card-1 to Done")
+    assert response.json() == {"reply": "Moved it.", "board": board}
+    assert signed_in.get("/api/board").json() == board
+
+
+def test_invalid_ai_board_is_not_saved(monkeypatch, signed_in):
+    before = signed_in.get("/api/board").json()
+    broken = json.loads(json.dumps(before))
+    broken["columns"][0]["cardIds"].append("card-missing")
+    fake_ai(monkeypatch, ChatResult(reply="Done.", board=ai_board(broken)))
+
+    response = chat(signed_in, "Break it")
+    assert response.json() == {"reply": "Done." + INVALID_BOARD_NOTE, "board": None}
+    assert signed_in.get("/api/board").json() == before
+
+
+def test_sends_board_history_and_settings(monkeypatch, signed_in):
+    board = signed_in.get("/api/board").json()
+    messages = fake_ai(monkeypatch, ChatResult(reply="ok", board=None))
+    history = [
+        {"role": "user", "content": "Hi"},
+        {"role": "assistant", "content": "Hello!"},
+    ]
+    chat(signed_in, "What is in Review?", history)
+
+    call = messages.calls[0]
+    assert call["model"] == "claude-opus-5-5"
+    assert call["output_config"] == {"effort": "medium"}
+    assert call["output_format"] is ChatResult
+    assert call["system"] == ai.SYSTEM_PROMPT
+    assert call["messages"][:2] == history
+    last = call["messages"][2]
+    assert last["role"] == "user"
+    assert last["content"].endswith("What is in Review?")
+    sent_board = json.loads(last["content"].split("\n", 1)[1].rsplit("\n\n", 1)[0])
+    assert sent_board == board
+
+
+def test_refusal_returns_fixed_reply(monkeypatch, signed_in):
+    fake_ai(monkeypatch, None, stop_reason="refusal")
+    assert chat(signed_in, "anything").json() == {"reply": ai.REFUSAL_REPLY, "board": None}
+
+
+def test_rejects_empty_message(signed_in):
+    assert chat(signed_in, "").status_code == 422
+
+
+def test_rejects_bad_history_role(signed_in):
+    response = chat(signed_in, "hi", [{"role": "system", "content": "x"}])
+    assert response.status_code == 422
+
+
+def test_chat_requires_sign_in(client):
+    assert chat(client, "hi").status_code == 401
+
+
+def test_ai_board_converts_to_stored_board():
+    board = db.default_board().model_dump()
+    assert ai_board(board).to_board().model_dump() == board
+
+
+@live
+def test_live_answers_question(signed_in):
+    response = chat(signed_in, "What is 2+2? Reply with just the number and do not change the board.")
+    body = response.json()
+    assert "4" in body["reply"]
+    assert body["board"] is None
+
+
+@live
+def test_live_adds_card(signed_in):
+    body = chat(signed_in, 'Add a card titled "Test AI" to the Backlog column.').json()
+    board = body["board"]
+    assert board is not None
+    backlog = next(column for column in board["columns"] if column["id"] == "col-backlog")
+    titles = [board["cards"][card_id]["title"] for card_id in backlog["cardIds"]]
+    assert "Test AI" in titles
+    assert len(board["cards"]) == 9
+    assert signed_in.get("/api/board").json() == board
+
+
+@live
+def test_live_moves_card_with_history(signed_in):
+    history = [
+        {"role": "user", "content": "Which card is about roadmap themes?"},
+        {"role": "assistant", "content": 'That is card-1, "Align roadmap themes", in Backlog.'},
+    ]
+    body = chat(signed_in, "Move that card to Done.", history).json()
+    board = body["board"]
+    done = next(column for column in board["columns"] if column["id"] == "col-done")
+    assert "card-1" in done["cardIds"]
+    assert all("card-1" not in column["cardIds"] for column in board["columns"] if column["id"] != "col-done")
+    assert len(board["cards"]) == 8

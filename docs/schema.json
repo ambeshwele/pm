@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "board.schema.json",
+  "title": "Board",
+  "description": "One user's Kanban board, stored as JSON in boards.data. Same shape as BoardData in frontend/src/lib/kanban.ts.",
+  "type": "object",
+  "required": ["columns", "cards"],
+  "additionalProperties": false,
+  "properties": {
+    "columns": {
+      "description": "Columns in display order.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/column" }
+    },
+    "cards": {
+      "description": "Cards keyed by card id.",
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/card" }
+    }
+  },
+  "$defs": {
+    "column": {
+      "type": "object",
+      "required": ["id", "title", "cardIds"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "title": { "type": "string" },
+        "cardIds": {
+          "description": "Card ids in display order, top to bottom.",
+          "type": "array",
+          "items": { "type": "string" },
+          "uniqueItems": true
+        }
+      }
+    },
+    "card": {
+      "type": "object",
+      "required": ["id", "title", "details"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "title": { "type": "string", "minLength": 1 },
+        "details": { "type": "string" }
+      }
+    }
+  },
+  "examples": [
+    {
+      "columns": [
+        { "id": "col-backlog", "title": "Backlog", "cardIds": ["card-1"] },
+        { "id": "col-done", "title": "Done", "cardIds": [] }
+      ],
+      "cards": {
+        "card-1": {
+          "id": "card-1",
+          "title": "Align roadmap themes",
+          "details": "Draft quarterly themes with impact statements and metrics."
+        }
+      }
+    }
+  ]
+}

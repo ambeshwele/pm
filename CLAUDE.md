@@ -1,0 +1,62 @@
+# CLAUDE.md
+
+Guidance for Claude Code in this repo. Read [AGENTS.md](AGENTS.md) first: it holds the business requirements, technical decisions, color scheme and coding standards, and they override anything here. Then read [docs/PLAN.md](docs/PLAN.md) before starting work.
+
+## Current state
+
+Project Management MVP: Kanban board with sign-in and AI chat sidebar. Parts 1-7 of PLAN.md done: Docker container serving the static Next.js Kanban board from FastAPI, behind a fake sign-in (`user` / `password`), persisted in SQLite through the board API. Parts 8-10 done: `POST /api/chat` sends the board and conversation to Claude and saves any board change it returns; the `ChatSidebar` (opened from the header's "AI chat" button) shows the conversation and swaps in the returned board.
+
+- `frontend/` - Next.js Kanban board with login form, card editing and AI chat sidebar, built as a static export; loads and saves the board through `/api/board`, chats through `/api/chat`
+- `backend/` - FastAPI: session-cookie auth (`/api/auth/*`), board API (`/api/board`, SQLite), `/api/health`, and the frontend build at `/` (from gitignored `backend/static/`); see `backend/AGENTS.md`
+- `scripts/` - Docker start/stop scripts; see `scripts/AGENTS.md`
+- `Dockerfile` - Node stage builds the frontend; uv Python 3.13 stage copies `frontend/out` to `static/`, runs uvicorn on container port 8000, mapped to host port 8080 by `scripts/start.sh`
+- `docs/PLAN.md` - 10-part roadmap with checklists; tick items off as they are done
+- `README.md` - describes the planned design (Docker, FastAPI routes, SQLite schema, auth, chat). Treat it as the target design, not as what exists
+
+## Workflow rules
+
+- Follow PLAN.md part by part. Parts 1 and 5 require explicit user approval before moving on.
+- Keep it simple: no extra features, no unnecessary defensive code, no emojis, minimal README.
+- Debug by proving root cause with evidence before fixing.
+- Update `backend/AGENTS.md`, `scripts/AGENTS.md` and README as those parts get built.
+
+## Frontend
+
+Next.js 16 (App Router), React 19, Tailwind 4, dnd-kit, TypeScript. Path alias `@/` -> `frontend/src/`.
+
+```bash
+cd frontend
+npm install
+npm run dev                 # http://localhost:3000, /api proxied to localhost:8080
+npm run lint
+npm run test:unit           # Vitest (jsdom), src/**/*.test.ts(x)
+npx vitest run src/lib/kanban.test.ts   # single file
+npm run test:e2e            # Playwright against the container on localhost:8080 (run scripts/start.sh first)
+npm run test:all
+```
+
+Structure:
+
+- `src/app/page.tsx` checks the session and renders `LoginForm` or `KanbanBoard`; `src/lib/api.ts` holds fetch helpers; `layout.tsx` loads fonts (Space Grotesk display, Manrope body)
+- `src/lib/kanban.ts` - types `Card`, `Column`, `BoardData`; pure `moveCard(columns, activeId, overId)`; `createId(prefix)`
+- `src/components/KanbanBoard.tsx` - loads the board from the API, owns board state, `DndContext` with `closestCorners`; every handler saves the whole board
+- `KanbanColumn.tsx` - droppable column, title input that saves on blur / Enter, `SortableContext` of cards, `NewCardForm`
+- `KanbanCard.tsx` - sortable card with Edit (inline form) and Remove
+- `KanbanCardPreview.tsx` - drag overlay; `NewCardForm.tsx` - collapsible add-card form
+- `ChatSidebar.tsx` - AI chat panel; holds the conversation, sends it with each message, calls `onBoardChange` with any returned board (already saved by the backend)
+
+Board shape (`BoardData`): `columns` is an ordered list of `{id, title, cardIds}`; `cards` is a map of id -> `{id, title, details}`. Column order and card order live in `columns`. The backend stores and returns this same shape (`docs/schema.json`).
+
+Styling uses CSS variables in `src/app/globals.css` (`--accent-yellow`, `--primary-blue`, `--secondary-purple`, `--navy-dark`, `--gray-text`, `--surface`, `--stroke`, `--shadow`) referenced as Tailwind arbitrary values, e.g. `text-[var(--navy-dark)]`.
+
+Test hooks: `data-testid="column-<columnId>"` and `data-testid="card-<cardId>"`; e2e tests rely on these.
+
+`next.config.ts` sets `output: "export"`; the build goes to `frontend/out/`.
+
+## Backend
+
+Run `uv sync` / `uv run pytest` in `backend/` (see `backend/AGENTS.md`). Use host port 8080 for the app: ports 8000 and 3000 are taken by unrelated local apps (so e2e must not reuse a dev server on 3000).
+
+## Planned backend (not built yet)
+
+Per AGENTS.md and README: FastAPI in `backend/` managed with `uv`, serving `/api/*` routes plus the static Next.js export at `/`; SQLite created on startup if missing; hardcoded login `user`/`password` with a multi-user-ready schema; one board per user; Claude via Anthropic Python SDK, model `claude-opus-5-5` with `output_config={"effort": "medium"}` and structured outputs returning a reply plus optional board update. All packaged in one Docker container. `ANTHROPIC_API_KEY` lives in root `.env`.

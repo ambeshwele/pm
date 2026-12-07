@@ -1,1 +1,40 @@
-This file should be updated with a description of the Backend
+# Backend
+
+FastAPI app managed with uv (Python 3.13). Runs in Docker via `scripts/start.sh`.
+
+## Layout
+
+- `pyproject.toml`, `uv.lock` - dependencies (`fastapi`, `uvicorn[standard]`, `itsdangerous`, `anthropic`; dev: `pytest`, `httpx2` for `TestClient`)
+- `app/main.py` - FastAPI app. `SessionMiddleware` signs the session cookie with `SESSION_SECRET` (random per process if unset). API routes under `/api`, registered before the static mount. `StaticFiles(html=True)` serves `static/` at `/`
+- `app/auth.py` - hardcoded `user` / `password` login, logout, `/me`, and the `current_user` dependency (401 when not signed in); protected routes use `Depends(current_user)`
+- `app/models.py` - Pydantic `Card`, `Column`, `Board`; `Board` validator checks card references (see docs/DATABASE.md)
+- `app/db.py` - sqlite3 at `DATABASE_PATH` (default `data/app.db`, relative to the working dir); `init_db` creates dir, tables and users; `get_board` seeds the default board on first read; `save_board` upserts
+- `app/default_board.json` - default board, same data as the frontend `initialData`
+- `app/board.py` - board routes, require sign-in
+- `app/ai.py` - Claude client (`claude-opus-5-5`, `output_config={"effort": "medium"}`), created on first use from `ANTHROPIC_API_KEY`. `chat(board, message, history)` calls `messages.parse` with `SYSTEM_PROMPT` and structured output `ChatResult`; the user turn is the board JSON plus the message. Refusal returns a fixed reply
+- `app/chat.py` - chat route: runs `ai.chat`, converts and validates the AI board, saves it if valid
+- `app/models.py` also holds `ChatRequest`, `ChatResponse` and the AI output models (`ChatResult`, `AIBoard` with cards as a list, since structured outputs do not allow dict-shaped objects)
+- `static/` - site served at `/`: the Next.js static export (`frontend/out/`). Gitignored; the Dockerfile copies it in. Mounted with `check_dir=False` so the app starts without it
+- `tests/` - pytest with FastAPI `TestClient`. `conftest.py` points `DATABASE_PATH` at a temp file for every test; `client` fixture runs the app lifespan (creates the DB); `signed_in` logs in
+
+## Routes
+
+- `GET /api/health` -> `{"status": "ok"}`
+- `POST /api/auth/login` `{username, password}` -> `{username}` and session cookie, or 401
+- `POST /api/auth/logout` -> clears the session
+- `GET /api/auth/me` -> `{username}` or 401
+- `GET /api/board` -> board JSON (default board on first read)
+- `PUT /api/board` board JSON -> saved board, or 422 if invalid
+- `POST /api/chat` `{message, history: [{role: user|assistant, content}]}` -> `{reply, board}`; `board` is the saved updated board, or null when unchanged or invalid. History lives in the frontend
+
+## Commands
+
+```bash
+cd backend
+uv sync
+uv run pytest   # root-page test skipped unless static/ exists; live AI test skipped without a key
+uv run --env-file ../.env pytest   # include the live AI tests (2+2, add card, move card with history)
+uv run uvicorn app.main:app --reload --port 8080
+```
+
+To serve the real frontend locally: `cd frontend && npm run build && rm -rf ../backend/static && cp -r out ../backend/static`.
