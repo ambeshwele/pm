@@ -1,8 +1,18 @@
+import os
+import secrets
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
-USERNAME = "user"
-PASSWORD = "password"
+
+# The single user's credentials. Locally they default to user / password; the VPS
+# deployment requires APP_USERNAME and APP_PASSWORD in .env (see docs/DEPLOY.md).
+def username() -> str:
+    return os.environ.get("APP_USERNAME", "user")
+
+
+def password() -> str:
+    return os.environ.get("APP_PASSWORD", "password")
 
 router = APIRouter(prefix="/api/auth")
 
@@ -21,7 +31,9 @@ def current_user(request: Request) -> str:
 
 @router.post("/login")
 def login(body: LoginRequest, request: Request):
-    if body.username != USERNAME or body.password != PASSWORD:
+    valid_username = secrets.compare_digest(body.username.encode(), username().encode())
+    valid_password = secrets.compare_digest(body.password.encode(), password().encode())
+    if not (valid_username and valid_password):
         raise HTTPException(status_code=401, detail="Invalid username or password")
     request.session["username"] = body.username
     return {"username": body.username}

@@ -1,6 +1,6 @@
 # Implementation Plan
 
-Each part lists substeps as a checklist, the tests to write, and the success criteria. Work one part at a time; check items off as they are done. Parts 1 and 5 need explicit user sign-off before continuing.
+Each part lists substeps as a checklist, the tests to write, and the success criteria. Work one part at a time; check items off as they are done. Parts 1, 5 and 11 need explicit user sign-off before continuing.
 
 Target design (API, schema, env vars) is described in the root README. If this plan and the README disagree, update the README to match what is built.
 
@@ -187,3 +187,43 @@ Tests:
 - [x] Manual with real key: ask the AI to add, edit and move cards; board refreshes
 
 - [x] Success: user can chat with the AI and see it change the board live; all tests pass.
+
+---
+
+## Part 11: Deploy to the VPS (pm.a4gtm.com)
+
+Run the app at https://pm.a4gtm.com on the shared VPS that hosts a4teams.com and a4gtm.com (72.61.8.212), following the A4GTM site's deployment model. Code, scripts, docs and local rehearsals are done; the on-server steps need DNS and the user's go-ahead.
+
+Approach: the VPS already runs nginx (ports 80/443, certbot) for ~25 sites and has Docker. The app container is built on the server from the git repo and bound to `127.0.0.1:3181` (next free port; 3011-3171 are taken). nginx proxies `pm.a4gtm.com` to it with a Let's Encrypt certificate. A cron job deploys new commits on `origin/main` every 5 minutes with health check and rollback. (First draft used Caddy for HTTPS; dropped because nginx already owns 80/443 on this server.)
+
+Decisions:
+- [x] Server: the shared VPS (Ubuntu 24.04, 2 vCPU, 7.8 GB RAM, Docker 29, nginx 1.24, certbot 2.9), checked read-only over SSH
+- [x] Domain: `pm.a4gtm.com` (a4gtm.com DNS is on Cloudflare)
+- [x] Sign-in: single user from `APP_USERNAME` / `APP_PASSWORD` in `.env` (local default `user` / `password`)
+- [x] AI cost: monthly spend limit for the key in the Anthropic Console; no app-side rate limit
+
+Code and config:
+- [x] `auth.py`: credentials from `APP_USERNAME` / `APP_PASSWORD` (defaults `user` / `password`), compared with `secrets.compare_digest`
+- [x] `main.py`: `SessionMiddleware(https_only=...)` from `COOKIE_SECURE=true`
+- [x] `docker-compose.yml`: `app` only, built from `Dockerfile`, port `127.0.0.1:${PORT:-3181}:8000`, volume `pm-data:/app/data`, `restart: unless-stopped`, `COOKIE_SECURE=true`; required values enforced with `${VAR:?}`
+- [x] `scripts/vps-deploy.sh` (modelled on A4GTM's): lock, deploy only when `origin/main` moved, build while the old container serves, health check `/api/health`, roll back to the previous commit on build failure or failed health check, skip a failed commit until a new push
+- [x] `scripts/vps-setup.sh` (re-runnable, root): checks Docker, `.env` and the port, first deploy, nginx site (HTTP only until a certificate exists, `nginx -t` with restore on failure), certbot once DNS reaches the server, then HTTPS with HTTP redirect and HSTS, cron (deploy every 5 min, backup 03:30), vps-platform `.deploy.sh` header
+- [x] `scripts/backup.sh`: SQLite backup API inside the container, dated file, keeps the newest 14
+- [x] `.gitignore`: `backups/`, `.failed-commit`, `.deploy.sh`
+- [x] Update README, `docs/DEPLOY.md`, `backend/AGENTS.md`, `scripts/AGENTS.md`, CLAUDE.md
+
+On the server (user go-ahead needed; steps in `docs/DEPLOY.md`):
+- [ ] Cloudflare: `A pm -> 72.61.8.212`, DNS only at first
+- [ ] Push this work to GitHub; clone to `/var/www/pm`
+- [ ] Create `/var/www/pm/.env` (`ANTHROPIC_API_KEY`, `APP_USERNAME`, `APP_PASSWORD`, `SESSION_SECRET`, `PORT=3181`), mode 600
+- [ ] Run `./scripts/vps-setup.sh`
+
+Tests:
+- [x] pytest: login works with `APP_USERNAME` / `APP_PASSWORD` set and rejects `user` / `password`; defaults still work when unset; session cookie `Secure` only when `COOKIE_SECURE=true`
+- [x] Existing unit, pytest and e2e suites still pass
+- [x] Local dry run of the production container behind an HTTPS proxy (Caddy, `DOMAIN=localhost`): HTTPS, HTTP redirect, app port not published, new credentials only, secure cookie; manual add and real AI chat changes survive reload, restart and down/up
+- [x] Backup and restore: backup taken, board changed, restore brings back the backed-up board; only the newest 14 files kept
+- [x] Deploy script rehearsal against a local bare "origin": first deploy; no-op when nothing new; new commit deploys; broken build rolls back with the live site untouched and is not retried; release that crashes on start rolls back and the previous release serves again; board data survives all of it
+- [ ] On the VPS: https://pm.a4gtm.com has a valid certificate; HTTP redirects; port 3181 unreachable from outside; only the new credentials work; add, move and AI chat changes survive a reload and a deploy; other sites on the VPS unaffected; a push to `main` goes live within 5 minutes; a backup is taken
+
+- [ ] Success: https://pm.a4gtm.com serves the app with private credentials, deploys itself from GitHub with rollback, and is backed up daily, without disturbing the other sites on the VPS.

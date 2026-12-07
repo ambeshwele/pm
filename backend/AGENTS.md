@@ -5,8 +5,8 @@ FastAPI app managed with uv (Python 3.13). Runs in Docker via `scripts/start.sh`
 ## Layout
 
 - `pyproject.toml`, `uv.lock` - dependencies (`fastapi`, `uvicorn[standard]`, `itsdangerous`, `anthropic`; dev: `pytest`, `httpx2` for `TestClient`)
-- `app/main.py` - FastAPI app. `SessionMiddleware` signs the session cookie with `SESSION_SECRET` (random per process if unset). API routes under `/api`, registered before the static mount. `StaticFiles(html=True)` serves `static/` at `/`
-- `app/auth.py` - hardcoded `user` / `password` login, logout, `/me`, and the `current_user` dependency (401 when not signed in); protected routes use `Depends(current_user)`
+- `app/main.py` - FastAPI app. `SessionMiddleware` signs the session cookie with `SESSION_SECRET` (random per process if unset); `COOKIE_SECURE=true` makes it HTTPS-only (set by `docker-compose.yml`). API routes under `/api`, registered before the static mount. `StaticFiles(html=True)` serves `static/` at `/`
+- `app/auth.py` - single-user login with credentials from `APP_USERNAME` / `APP_PASSWORD` (defaults `user` / `password`, compared with `secrets.compare_digest`), logout, `/me`, and the `current_user` dependency (401 when not signed in); protected routes use `Depends(current_user)`
 - `app/models.py` - Pydantic `Card`, `Column`, `Board`; `Board` validator checks card references (see docs/DATABASE.md)
 - `app/db.py` - sqlite3 at `DATABASE_PATH` (default `data/app.db`, relative to the working dir); `init_db` creates dir, tables and users; `get_board` seeds the default board on first read; `save_board` upserts
 - `app/default_board.json` - default board, same data as the frontend `initialData`

@@ -20,6 +20,7 @@ A single-board Kanban web app with a built-in AI assistant. Sign in, organise ca
 - [Project structure](#project-structure)
 - [Development](#development)
 - [Testing](#testing)
+- [Deploying to a server](#deploying-to-a-server)
 - [Configuration](#configuration)
 - [Troubleshooting](#troubleshooting)
 - [Limitations and next steps](#limitations-and-next-steps)
@@ -33,7 +34,8 @@ A single-board Kanban web app with a built-in AI assistant. Sign in, organise ca
 - **Persistence**: every change is saved immediately to a SQLite database stored in a Docker volume, so the board survives reloads and container restarts.
 - **AI chat sidebar**: talk to Claude about your board. It can answer questions and make several changes in one request ("add three cards for the launch to Backlog and move the analytics card to Review"). Changes appear on the board straight away, without a reload.
 - **Safe AI changes**: every board the AI returns is validated before it is saved. An invalid change is rejected and the reply tells you it was not applied.
-- **Multi-user ready**: the database supports many users with one board each, even though the MVP has a single hardcoded user.
+- **Multi-user ready**: the database supports many users with one board each, even though the MVP has a single user.
+- **Deployable**: runs at https://pm.a4gtm.com behind nginx and Let's Encrypt on a shared VPS, deploys itself from GitHub with automatic rollback, and backs up daily. See [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ## Quick start
 
@@ -234,11 +236,14 @@ Storing the board as one document keeps reads and writes simple: the UI and the 
 ```
 .
 ├── Dockerfile                 Multi-stage build: Node builds the frontend, uv/Python runs the backend
+├── docker-compose.yml         VPS deployment: the app on 127.0.0.1:3181 behind the server's nginx
 ├── .env                       Your ANTHROPIC_API_KEY (not committed)
-├── scripts/                   start/stop scripts for Mac, Linux (.sh) and Windows (.ps1)
+├── scripts/                   start/stop scripts for Mac, Linux (.sh) and Windows (.ps1);
+│                              vps-setup.sh, vps-deploy.sh, backup.sh for the VPS
 ├── docs/
 │   ├── PLAN.md                10-part implementation plan with checklists
 │   ├── DATABASE.md            Database design
+│   ├── DEPLOY.md              VPS deployment guide
 │   └── schema.json            JSON Schema for the stored board
 ├── backend/
 │   ├── pyproject.toml, uv.lock
@@ -315,12 +320,35 @@ End-to-end tests build the current code into a `pm-test` image, start it as a th
 
 Setting `PLAYWRIGHT_BASE_URL` skips the test container and runs against that address instead. Warning: the tests then reset the board on that server. The first run may need `npx playwright install chromium`.
 
+## Deploying to a server
+
+Production runs at **https://pm.a4gtm.com** on a shared Ubuntu VPS, next to other sites:
+
+- `docker-compose.yml` runs the app container on `127.0.0.1:3181` only. The server's existing nginx serves `pm.a4gtm.com` with a Let's Encrypt certificate (certbot) and proxies to it.
+- Sign-in uses your own `APP_USERNAME` / `APP_PASSWORD` from the server's `.env`, and the session cookie is HTTPS-only.
+- **Push to deploy**: a cron job runs `scripts/vps-deploy.sh` every 5 minutes. It builds new commits on `main`, checks `/api/health`, and rolls back automatically if the build or the new release fails.
+- `scripts/backup.sh` backs up the database daily (newest 14 kept).
+
+One-time setup on the server, after adding the `pm` DNS record in Cloudflare:
+
+```bash
+git clone https://github.com/ambeshwele/pm.git /var/www/pm && cd /var/www/pm
+nano .env && chmod 600 .env   # ANTHROPIC_API_KEY, APP_USERNAME, APP_PASSWORD, SESSION_SECRET, PORT=3181
+./scripts/vps-setup.sh        # first deploy, nginx site, certificate, cron
+```
+
+The full guide, with checks, restore steps and troubleshooting, is [docs/DEPLOY.md](docs/DEPLOY.md).
+
 ## Configuration
 
 | Variable | Required | Default | Purpose |
 |---|---|---|---|
 | `ANTHROPIC_API_KEY` | Yes, for chat | - | Claude API key |
-| `SESSION_SECRET` | No | Random per process | Signs session cookies. Set it to keep users signed in across restarts |
+| `SESSION_SECRET` | No (yes on a server) | Random per process | Signs session cookies. Set it to keep users signed in across restarts |
+| `APP_USERNAME` | No (yes on a server) | `user` | Sign-in username |
+| `APP_PASSWORD` | No (yes on a server) | `password` | Sign-in password |
+| `COOKIE_SECURE` | No | off | `true` sends the session cookie over HTTPS only. `docker-compose.yml` sets it |
+| `PORT` | Server only | `3181` | Host port the container binds to on 127.0.0.1 (nginx proxies to it) |
 | `DATABASE_PATH` | No | `data/app.db` (`/app/data/app.db` in Docker) | SQLite file location |
 
 Ports and names used by the scripts:
@@ -341,9 +369,9 @@ Ports and names used by the scripts:
 
 ## Limitations and next steps
 
-This is an MVP meant to run locally.
+This is an MVP.
 
-- Sign-in is a demo: one hardcoded user (`user` / `password`), no sign-up, no password hashing. Do not expose it to the internet as is.
+- One user, whose username and password come from `.env` (`user` / `password` locally). No sign-up. Use a long, unique password on a server, and a spend limit on the API key.
 - One board per user, with a fixed set of five columns.
 - Chat history lives in the browser and is lost on reload.
 - If two tabs edit at once, the last save wins.
@@ -354,5 +382,6 @@ The schema is ready for real users (add a `password_hash` column) and for severa
 
 - [docs/PLAN.md](docs/PLAN.md) - how the project was built, part by part, with tests and success criteria
 - [docs/DATABASE.md](docs/DATABASE.md) - database design
+- [docs/DEPLOY.md](docs/DEPLOY.md) - deploying to a VPS
 - [AGENTS.md](AGENTS.md) - business requirements, technical decisions and coding standards
 - [backend/AGENTS.md](backend/AGENTS.md), [frontend/AGENTS.md](frontend/AGENTS.md), [scripts/AGENTS.md](scripts/AGENTS.md) - detailed notes on each part of the code

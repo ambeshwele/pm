@@ -180,3 +180,8 @@ backend/static/
 
 # SQLite database
 data/
+
+# VPS deployment (scripts/vps-setup.sh, vps-deploy.sh)
+backups/
+.failed-commit
+.deploy.sh

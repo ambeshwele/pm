@@ -42,3 +42,35 @@ def test_logout_clears_session():
     login(client)
     assert client.post("/api/auth/logout").status_code == 200
     assert client.get("/api/auth/me").status_code == 401
+
+
+def test_credentials_from_environment(monkeypatch):
+    monkeypatch.setenv("APP_USERNAME", "alex")
+    monkeypatch.setenv("APP_PASSWORD", "s3cret-pass")
+    with TestClient(app) as client:
+        assert login(client).status_code == 401
+        response = client.post("/api/auth/login", json={"username": "alex", "password": "s3cret-pass"})
+        assert response.status_code == 200
+        assert client.get("/api/auth/me").json() == {"username": "alex"}
+        assert client.get("/api/board").status_code == 200
+
+
+def test_session_cookie_secure_flag(monkeypatch):
+    import importlib
+
+    import app.main
+
+    monkeypatch.setenv("COOKIE_SECURE", "true")
+    secure_app = importlib.reload(app.main).app
+    try:
+        response = login(TestClient(secure_app))
+        assert response.status_code == 200
+        assert "secure" in response.headers["set-cookie"].lower()
+    finally:
+        monkeypatch.delenv("COOKIE_SECURE")
+        importlib.reload(app.main)
+
+
+def test_session_cookie_not_secure_by_default():
+    response = login(TestClient(app))
+    assert "secure" not in response.headers["set-cookie"].lower()

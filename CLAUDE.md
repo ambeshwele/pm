@@ -4,18 +4,19 @@ Guidance for Claude Code in this repo. Read [AGENTS.md](AGENTS.md) first: it hol
 
 ## Current state
 
-Project Management MVP: Kanban board with sign-in and AI chat sidebar. Parts 1-7 of PLAN.md done: Docker container serving the static Next.js Kanban board from FastAPI, behind a fake sign-in (`user` / `password`), persisted in SQLite through the board API. Parts 8-10 done: `POST /api/chat` sends the board and conversation to Claude and saves any board change it returns; the `ChatSidebar` (opened from the header's "AI chat" button) shows the conversation and swaps in the returned board.
+Project Management MVP: Kanban board with sign-in and AI chat sidebar. Parts 1-7 of PLAN.md done: Docker container serving the static Next.js Kanban board from FastAPI, behind a fake sign-in (`user` / `password`), persisted in SQLite through the board API. Parts 8-10 done: `POST /api/chat` sends the board and conversation to Claude and saves any board change it returns; the `ChatSidebar` (opened from the header's "AI chat" button) shows the conversation and swaps in the returned board. Part 11 (deploy to https://pm.a4gtm.com on the shared VPS 72.61.8.212 that also hosts a4teams.com/a4gtm.com: Docker app on 127.0.0.1:3181 behind the server's nginx + certbot, cron push-to-deploy with rollback, daily backups) is built and rehearsed locally; the on-server steps (Cloudflare DNS, clone, `.env`, `vps-setup.sh`) wait for the user. Never change the shared VPS (nginx, cron, certs) without the user's explicit go-ahead; other sites run there.
 
 - `frontend/` - Next.js Kanban board with login form, card editing and AI chat sidebar, built as a static export; loads and saves the board through `/api/board`, chats through `/api/chat`
 - `backend/` - FastAPI: session-cookie auth (`/api/auth/*`), board API (`/api/board`, SQLite), `/api/health`, and the frontend build at `/` (from gitignored `backend/static/`); see `backend/AGENTS.md`
-- `scripts/` - Docker start/stop scripts; see `scripts/AGENTS.md`
+- `scripts/` - Docker start/stop scripts; VPS `vps-setup.sh`, `vps-deploy.sh`, `backup.sh`; see `scripts/AGENTS.md`
+- `docker-compose.yml` - VPS deployment: app on 127.0.0.1:3181 behind the server's nginx; see `docs/DEPLOY.md`
 - `Dockerfile` - Node stage builds the frontend; uv Python 3.13 stage copies `frontend/out` to `static/`, runs uvicorn on container port 8000, mapped to host port 8080 by `scripts/start.sh`
 - `docs/PLAN.md` - 10-part roadmap with checklists; tick items off as they are done
 - `README.md` - describes the planned design (Docker, FastAPI routes, SQLite schema, auth, chat). Treat it as the target design, not as what exists
 
 ## Workflow rules
 
-- Follow PLAN.md part by part. Parts 1 and 5 require explicit user approval before moving on.
+- Follow PLAN.md part by part. Parts 1, 5 and 11 require explicit user approval before moving on.
 - Keep it simple: no extra features, no unnecessary defensive code, no emojis, minimal README.
 - Debug by proving root cause with evidence before fixing.
 - Update `backend/AGENTS.md`, `scripts/AGENTS.md` and README as those parts get built.
@@ -57,6 +58,6 @@ Test hooks: `data-testid="column-<columnId>"` and `data-testid="card-<cardId>"`;
 
 Run `uv sync` / `uv run pytest` in `backend/` (see `backend/AGENTS.md`). Use host port 8080 for the app: ports 8000 and 3000 are taken by unrelated local apps (so e2e must not reuse a dev server on 3000). Never run e2e tests, screenshot scripts or board resets against 8080: it holds the user's real board. Use the pm-test container on 8081.
 
-## Planned backend (not built yet)
+## Backend design
 
-Per AGENTS.md and README: FastAPI in `backend/` managed with `uv`, serving `/api/*` routes plus the static Next.js export at `/`; SQLite created on startup if missing; hardcoded login `user`/`password` with a multi-user-ready schema; one board per user; Claude via Anthropic Python SDK, model `claude-opus-5-5` with `output_config={"effort": "medium"}` and structured outputs returning a reply plus optional board update. All packaged in one Docker container. `ANTHROPIC_API_KEY` lives in root `.env`.
+FastAPI in `backend/` managed with `uv`, serving `/api/*` routes plus the static Next.js export at `/`; SQLite created on startup if missing; single-user login from `APP_USERNAME`/`APP_PASSWORD` (default `user`/`password`) with a multi-user-ready schema; one board per user; Claude via Anthropic Python SDK, model `claude-opus-5-5` with `output_config={"effort": "medium"}` and structured outputs returning a reply plus optional board update. All packaged in one Docker container. `ANTHROPIC_API_KEY` lives in root `.env`.

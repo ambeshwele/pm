@@ -14,7 +14,7 @@ STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    db.init_db([auth.USERNAME])
+    db.init_db([auth.username()])
     yield
 
 
@@ -22,6 +22,8 @@ app = FastAPI(lifespan=lifespan)
 app.add_middleware(
     SessionMiddleware,
     secret_key=os.environ.get("SESSION_SECRET") or secrets.token_hex(32),
+    # Behind HTTPS in production: only send the session cookie over HTTPS.
+    https_only=os.environ.get("COOKIE_SECURE") == "true",
 )
 app.include_router(auth.router)
 app.include_router(board.router)

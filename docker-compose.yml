@@ -1,0 +1,23 @@
+# Production deployment on the shared VPS behind its nginx (see docs/DEPLOY.md).
+# Local development keeps using scripts/start.sh on port 8080.
+#
+# The app listens on 127.0.0.1:$PORT only; nginx on the host terminates HTTPS for
+# pm.a4gtm.com and proxies to it. Values come from .env in this folder, and Compose
+# refuses to start if a required one is missing.
+services:
+  app:
+    build: .
+    environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?set ANTHROPIC_API_KEY in .env}
+      APP_USERNAME: ${APP_USERNAME:?set APP_USERNAME in .env}
+      APP_PASSWORD: ${APP_PASSWORD:?set APP_PASSWORD in .env}
+      SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET in .env}
+      COOKIE_SECURE: "true"
+    ports:
+      - "127.0.0.1:${PORT:-3181}:8000"
+    volumes:
+      - pm-data:/app/data
+    restart: unless-stopped
+
+volumes:
+  pm-data:
