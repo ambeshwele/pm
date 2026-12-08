@@ -62,7 +62,7 @@ TURNSTILE_SITE_KEY=your-turnstile-site-key
 TURNSTILE_SECRET_KEY=your-turnstile-secret-key
 ```
 
-- Turnstile (login captcha): in the Cloudflare dashboard open **Turnstile**, add a widget for hostname `pm.a4gtm.com` (mode **Managed**), and copy its site key and secret key here. Without both keys the captcha is off.
+- Turnstile (login captcha): the widget for `pm.a4gtm.com` (mode **Managed**) has site key `0x4AAAAAAGmbPwYDAQd4DfK2`. Store its secret key here without pasting it anywhere else. Without both keys the captcha is off. The server accepts a token only for the `login` action and a hostname in `TURNSTILE_HOSTNAMES` (default `pm.a4gtm.com` in `docker-compose.yml`; never add `localhost` on the server).
 - Anyone can sign in as `guest` / `guest` (change with `GUEST_USERNAME` / `GUEST_PASSWORD`). Each guest gets a separate board, deleted after 7 days, and 10 AI messages; all guests together get 200 AI messages a day.
 
 - Generate `SESSION_SECRET` with `openssl rand -hex 32`. Keeping it fixed means you stay signed in across deploys.

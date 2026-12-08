@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -117,24 +118,62 @@ def test_old_guests_are_deleted(client):
     assert (guests, boards) == (1, 0)
 
 
-def test_captcha_required_when_configured(monkeypatch, client):
+def fake_siteverify(monkeypatch, result):
     import io
     import json
 
     from app import auth
 
-    monkeypatch.setenv("TURNSTILE_SECRET_KEY", "secret")
+    sent = []
 
     def fake_urlopen(url, data, timeout):
-        success = b"response=good-token" in data
-        return io.BytesIO(json.dumps({"success": success}).encode())
+        sent.append(data)
+        if isinstance(result, Exception):
+            raise result
+        return io.BytesIO(json.dumps(result).encode())
 
     monkeypatch.setattr(auth.urllib.request, "urlopen", fake_urlopen)
+    return sent
+
+
+@pytest.fixture
+def turnstile_on(monkeypatch):
+    monkeypatch.setenv("TURNSTILE_SECRET_KEY", "secret")
+    monkeypatch.setenv("TURNSTILE_HOSTNAMES", "pm.a4gtm.com")
+
+
+GOOD_RESULT = {"success": True, "action": "login", "hostname": "pm.a4gtm.com"}
+
+
+def test_captcha_required_when_configured(monkeypatch, turnstile_on, client):
+    sent = fake_siteverify(monkeypatch, GOOD_RESULT)
     assert login(client).status_code == 400
-    bad = {"username": "user", "password": "password", "turnstileToken": "bad-token"}
-    assert client.post("/api/auth/login", json=bad).status_code == 400
-    good = {"username": "user", "password": "password", "turnstileToken": "good-token"}
+    assert sent == []
+    good = {"username": "user", "password": "password", "turnstileToken": "token"}
     assert client.post("/api/auth/login", json=good).status_code == 200
+    assert b"response=token" in sent[0] and b"secret=secret" in sent[0]
+
+
+@pytest.mark.parametrize(
+    "result",
+    [
+        {"success": False, "action": "login", "hostname": "pm.a4gtm.com"},
+        {"success": True, "action": "signup", "hostname": "pm.a4gtm.com"},
+        {"success": True, "action": "login", "hostname": "evil.example"},
+        OSError("network down"),
+    ],
+)
+def test_captcha_rejects_bad_results(monkeypatch, turnstile_on, client, result):
+    fake_siteverify(monkeypatch, result)
+    body = {"username": "user", "password": "password", "turnstileToken": "token"}
+    assert client.post("/api/auth/login", json=body).status_code == 400
+
+
+def test_captcha_fails_closed_without_hostnames(monkeypatch, turnstile_on, client):
+    monkeypatch.delenv("TURNSTILE_HOSTNAMES")
+    fake_siteverify(monkeypatch, GOOD_RESULT)
+    body = {"username": "user", "password": "password", "turnstileToken": "token"}
+    assert client.post("/api/auth/login", json=body).status_code == 400
 
 
 def test_turnstile_off_without_secret():

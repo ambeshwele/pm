@@ -352,6 +352,7 @@ The full guide, with checks, restore steps and troubleshooting, is [docs/DEPLOY.
 | `APP_PASSWORD` | No (yes on a server) | `password` | Sign-in password |
 | `GUEST_USERNAME` / `GUEST_PASSWORD` | No | `guest` / `guest` | Public guest login shown on the sign-in page |
 | `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` | No | unset (captcha off) | Cloudflare Turnstile keys; set both to require the captcha at sign-in |
+| `TURNSTILE_HOSTNAMES` | With Turnstile | `pm.a4gtm.com` in `docker-compose.yml` | Comma-separated hostnames a captcha token may come from; the captcha fails closed when empty |
 | `COOKIE_SECURE` | No | off | `true` sends the session cookie over HTTPS only. `docker-compose.yml` sets it |
 | `PORT` | Server only | `3181` | Host port the container binds to on 127.0.0.1 (nginx proxies to it) |
 | `DATABASE_PATH` | No | `data/app.db` (`/app/data/app.db` in Docker) | SQLite file location |

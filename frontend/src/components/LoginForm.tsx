@@ -10,6 +10,7 @@ type Turnstile = {
     element: HTMLElement,
     options: {
       sitekey: string;
+      action: string;
       theme: "light";
       callback: (token: string) => void;
       "expired-callback": () => void;
@@ -61,6 +62,7 @@ export const LoginForm = ({ onLogin }: LoginFormProps) => {
       if (captchaRef.current && !widgetRef.current) {
         const id = turnstile.render(captchaRef.current, {
           sitekey: siteKey,
+          action: "login",
           theme: "light",
           callback: setToken,
           "expired-callback": () => setToken(""),

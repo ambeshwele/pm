@@ -15,6 +15,7 @@ services:
       # Optional: the login captcha is off until both Turnstile keys are set.
       TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
       TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+      TURNSTILE_HOSTNAMES: ${TURNSTILE_HOSTNAMES:-pm.a4gtm.com}
       # Public guest login shown on the sign-in page (defaults guest / guest).
       GUEST_USERNAME: ${GUEST_USERNAME:-guest}
       GUEST_PASSWORD: ${GUEST_PASSWORD:-guest}

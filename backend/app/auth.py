@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from app import db
 
 TURNSTILE_VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
+TURNSTILE_ACTION = "login"
 GUEST_MAX_AGE_DAYS = 7
 
 
@@ -52,19 +53,36 @@ def matches(given: str, expected: str) -> bool:
     return secrets.compare_digest(given.encode(), expected.encode())
 
 
+def turnstile_hostnames() -> set[str]:
+    """Frontend hostnames a token may come from, e.g. pm.a4gtm.com (TURNSTILE_HOSTNAMES, comma-separated)."""
+    return {name.strip() for name in os.environ.get("TURNSTILE_HOSTNAMES", "").split(",") if name.strip()}
+
+
 def passes_turnstile(token: str, remote_ip: str | None) -> bool:
-    """Check a Cloudflare Turnstile token. Captcha is off when TURNSTILE_SECRET_KEY is unset."""
+    """Check a Cloudflare Turnstile token: success, the login action and an allowed hostname.
+
+    Captcha is off when TURNSTILE_SECRET_KEY is unset. Any error fails closed.
+    """
     secret = os.environ.get("TURNSTILE_SECRET_KEY")
     if not secret:
         return True
-    if not token:
+    hostnames = turnstile_hostnames()
+    if not token or len(token) > 2048 or not hostnames:
         return False
     form = {"secret": secret, "response": token}
     if remote_ip:
         form["remoteip"] = remote_ip
     data = urllib.parse.urlencode(form).encode()
-    with urllib.request.urlopen(TURNSTILE_VERIFY_URL, data=data, timeout=10) as response:
-        return json.load(response).get("success") is True
+    try:
+        with urllib.request.urlopen(TURNSTILE_VERIFY_URL, data=data, timeout=10) as response:
+            result = json.load(response)
+    except (OSError, ValueError):
+        return False
+    return (
+        result.get("success") is True
+        and result.get("action") == TURNSTILE_ACTION
+        and result.get("hostname") in hostnames
+    )
 
 
 @router.get("/config")
