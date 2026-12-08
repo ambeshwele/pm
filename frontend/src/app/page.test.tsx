@@ -49,6 +49,38 @@ describe("Home", () => {
     expect(screen.queryAllByTestId(/^column-/)).toHaveLength(0);
   });
 
+  it("fills in the guest login from the hint", async () => {
+    const { fetchMock } = mockBackend();
+    fetchMock.mockImplementationOnce(async () => json(401, {}));
+    render(<Home />);
+    await userEvent.click(await screen.findByRole("button", { name: /use guest login/i }));
+    expect(screen.getByLabelText("Username")).toHaveValue("guest");
+    expect(screen.getByLabelText("Password")).toHaveValue("guest");
+  });
+
+  it("sends the captcha token and resets the captcha after a failed sign-in", async () => {
+    const reset = vi.fn();
+    vi.stubGlobal("turnstile", {
+      render: (_el: HTMLElement, options: { callback: (token: string) => void }) => {
+        options.callback("captcha-token");
+        return "widget-1";
+      },
+      reset,
+    });
+    const fetchMock = mockFetch((url) =>
+      url === "/api/auth/config"
+        ? json(200, { guestUsername: "guest", guestPassword: "guest", turnstileSiteKey: "site-key" })
+        : json(401, {})
+    );
+    render(<Home />);
+    await screen.findByRole("button", { name: /use guest login/i });
+    await signIn("user", "wrong");
+    expect(await screen.findByRole("alert")).toHaveTextContent(/invalid username or password/i);
+    const loginCall = fetchMock.mock.calls.find(([url]) => url === "/api/auth/login");
+    expect(JSON.parse(loginCall![1]!.body as string).turnstileToken).toBe("captcha-token");
+    expect(reset).toHaveBeenCalledWith("widget-1");
+  });
+
   it("logs out back to the login form", async () => {
     const { fetchMock } = mockBackend();
     render(<Home />);

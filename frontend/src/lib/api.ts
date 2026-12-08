@@ -17,9 +17,31 @@ export const getCurrentUser = async (): Promise<string | null> => {
   return (await response.json()).username;
 };
 
-export const login = async (username: string, password: string) => {
-  const response = await postJson("/api/auth/login", { username, password });
-  return response.ok;
+export type AuthConfig = {
+  guestUsername: string;
+  guestPassword: string;
+  turnstileSiteKey: string;
+};
+
+export const getAuthConfig = async (): Promise<AuthConfig | null> => {
+  const response = await fetch("/api/auth/config");
+  return response.ok ? response.json() : null;
+};
+
+// Returns the signed-in username, or throws with a message to show on the form.
+export const login = async (
+  username: string,
+  password: string,
+  turnstileToken?: string
+): Promise<string> => {
+  const body = turnstileToken ? { username, password, turnstileToken } : { username, password };
+  const response = await postJson("/api/auth/login", body);
+  if (response.ok) {
+    return (await response.json()).username;
+  }
+  throw new Error(
+    response.status === 400 ? "Captcha check failed. Please try again." : "Invalid username or password."
+  );
 };
 
 export const logout = async () => {
@@ -39,11 +61,17 @@ export const saveBoard = async (board: BoardData) => {
   });
 };
 
+// Guest accounts have a limited number of AI messages.
+export class ChatLimitError extends Error {}
+
 export const sendChat = async (
   message: string,
   history: ChatMessage[]
 ): Promise<{ reply: string; board: BoardData | null }> => {
   const response = await postJson("/api/chat", { message, history });
+  if (response.status === 429) {
+    throw new ChatLimitError((await response.json()).detail);
+  }
   if (!response.ok) {
     throw new Error(`Chat failed with status ${response.status}`);
   }

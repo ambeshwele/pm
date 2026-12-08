@@ -1,21 +1,97 @@
-import { useState, type FormEvent } from "react";
-import { login } from "@/lib/api";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { getAuthConfig, login, type AuthConfig } from "@/lib/api";
 
 type LoginFormProps = {
   onLogin: (username: string) => void;
 };
 
+type Turnstile = {
+  render: (
+    element: HTMLElement,
+    options: {
+      sitekey: string;
+      theme: "light";
+      callback: (token: string) => void;
+      "expired-callback": () => void;
+    }
+  ) => string;
+  reset: (widgetId: string) => void;
+};
+
+declare global {
+  interface Window {
+    turnstile?: Turnstile;
+  }
+}
+
+const TURNSTILE_SCRIPT = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+
+const loadTurnstile = () =>
+  new Promise<Turnstile>((resolve) => {
+    if (window.turnstile) {
+      resolve(window.turnstile);
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = TURNSTILE_SCRIPT;
+    script.async = true;
+    script.onload = () => resolve(window.turnstile!);
+    document.head.appendChild(script);
+  });
+
 export const LoginForm = ({ onLogin }: LoginFormProps) => {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [config, setConfig] = useState<AuthConfig | null>(null);
+  const [token, setToken] = useState("");
+  const captchaRef = useRef<HTMLDivElement>(null);
+  const widgetRef = useRef<{ turnstile: Turnstile; id: string } | null>(null);
+
+  useEffect(() => {
+    getAuthConfig().then(setConfig);
+  }, []);
+
+  const siteKey = config?.turnstileSiteKey;
+  useEffect(() => {
+    if (!siteKey) {
+      return;
+    }
+    loadTurnstile().then((turnstile) => {
+      if (captchaRef.current && !widgetRef.current) {
+        const id = turnstile.render(captchaRef.current, {
+          sitekey: siteKey,
+          theme: "light",
+          callback: setToken,
+          "expired-callback": () => setToken(""),
+        });
+        widgetRef.current = { turnstile, id };
+      }
+    });
+  }, [siteKey]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (await login(username, password)) {
-      onLogin(username);
-    } else {
-      setError("Invalid username or password.");
+    if (siteKey && !token) {
+      setError("Please complete the captcha.");
+      return;
+    }
+    try {
+      onLogin(await login(username, password, token));
+    } catch (err) {
+      setError((err as Error).message);
+      // A captcha token works once: get a new one for the next try.
+      if (widgetRef.current) {
+        setToken("");
+        widgetRef.current.turnstile.reset(widgetRef.current.id);
+      }
+    }
+  };
+
+  const fillGuestLogin = () => {
+    if (config) {
+      setUsername(config.guestUsername);
+      setPassword(config.guestPassword);
     }
   };
 
@@ -35,6 +111,23 @@ export const LoginForm = ({ onLogin }: LoginFormProps) => {
           </h1>
           <p className="mt-2 text-sm text-[var(--gray-text)]">Sign in to see your board.</p>
         </div>
+        {config?.guestUsername && (
+          <div className="rounded-2xl border border-[var(--stroke)] bg-[var(--surface)] px-4 py-3 text-sm text-[var(--gray-text)]">
+            <p>
+              Just trying it out? Sign in as{" "}
+              <strong className="text-[var(--navy-dark)]">{config.guestUsername}</strong> with password{" "}
+              <strong className="text-[var(--navy-dark)]">{config.guestPassword}</strong>. You get your
+              own sample board.
+            </p>
+            <button
+              type="button"
+              onClick={fillGuestLogin}
+              className="mt-2 text-xs font-semibold uppercase tracking-wide text-[var(--primary-blue)] hover:underline"
+            >
+              Use guest login
+            </button>
+          </div>
+        )}
         <label className="block space-y-1 text-xs font-semibold uppercase tracking-wide text-[var(--gray-text)]">
           <span>Username</span>
           <input
@@ -56,6 +149,7 @@ export const LoginForm = ({ onLogin }: LoginFormProps) => {
             required
           />
         </label>
+        {siteKey && <div ref={captchaRef} />}
         {error && (
           <p role="alert" className="text-sm font-medium text-red-600">
             {error}

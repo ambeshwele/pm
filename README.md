@@ -29,6 +29,8 @@ A single-board Kanban web app with a built-in AI assistant. Sign in, organise ca
 ## Features
 
 - **Sign-in**: a login screen guards the board. The session is kept in a signed, HTTP-only cookie, so you stay signed in across page reloads.
+- **Guest login**: anyone can try it with `guest` / `guest` (shown on the sign-in page). Each guest sign-in gets its own fresh sample board, deleted after 7 days, and up to 10 AI messages (200 a day across all guests).
+- **Captcha**: with Cloudflare Turnstile keys set, sign-in asks for a Turnstile check to keep bots out.
 - **Kanban board**: five fixed columns (Backlog, Discovery, In Progress, Review, Done). Each column can be renamed inline.
 - **Cards**: add, edit (title and details), delete, and reorder or move cards between columns by drag and drop.
 - **Persistence**: every change is saved immediately to a SQLite database stored in a Docker volume, so the board survives reloads and container restarts.
@@ -177,17 +179,18 @@ client.messages.parse(
 
 ## API reference
 
-All routes are under `/api` and use JSON. Every route except `/api/health` and `/api/auth/login` needs a signed-in session and returns `401` without one.
+All routes are under `/api` and use JSON. Every route except `/api/health`, `/api/auth/config` and `/api/auth/login` needs a signed-in session and returns `401` without one.
 
 | Method | Path | Body | Response |
 |---|---|---|---|
 | GET | `/api/health` | - | `{"status": "ok"}` |
-| POST | `/api/auth/login` | `{"username", "password"}` | `{"username"}` plus a session cookie, or `401` |
+| GET | `/api/auth/config` | - | `{"guestUsername", "guestPassword", "turnstileSiteKey"}` for the sign-in page |
+| POST | `/api/auth/login` | `{"username", "password", "turnstileToken"}` | `{"username"}` plus a session cookie; `400` if the captcha fails, `401` for wrong credentials. A guest login returns a new `guest-...` name |
 | POST | `/api/auth/logout` | - | `{"status": "ok"}`, clears the session |
 | GET | `/api/auth/me` | - | `{"username"}` or `401` |
 | GET | `/api/board` | - | The user's board |
 | PUT | `/api/board` | Board | The saved board, or `422` if invalid |
-| POST | `/api/chat` | `{"message", "history"}` | `{"reply", "board"}` (`board` is `null` when unchanged) |
+| POST | `/api/chat` | `{"message", "history"}` | `{"reply", "board"}` (`board` is `null` when unchanged); `429` when a guest limit is reached |
 
 `history` is a list of `{"role": "user" | "assistant", "content": "..."}`.
 
@@ -347,6 +350,8 @@ The full guide, with checks, restore steps and troubleshooting, is [docs/DEPLOY.
 | `SESSION_SECRET` | No (yes on a server) | Random per process | Signs session cookies. Set it to keep users signed in across restarts |
 | `APP_USERNAME` | No (yes on a server) | `user` | Sign-in username |
 | `APP_PASSWORD` | No (yes on a server) | `password` | Sign-in password |
+| `GUEST_USERNAME` / `GUEST_PASSWORD` | No | `guest` / `guest` | Public guest login shown on the sign-in page |
+| `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` | No | unset (captcha off) | Cloudflare Turnstile keys; set both to require the captcha at sign-in |
 | `COOKIE_SECURE` | No | off | `true` sends the session cookie over HTTPS only. `docker-compose.yml` sets it |
 | `PORT` | Server only | `3181` | Host port the container binds to on 127.0.0.1 (nginx proxies to it) |
 | `DATABASE_PATH` | No | `data/app.db` (`/app/data/app.db` in Docker) | SQLite file location |
@@ -371,7 +376,7 @@ Ports and names used by the scripts:
 
 This is an MVP.
 
-- One user, whose username and password come from `.env` (`user` / `password` locally). No sign-up. Use a long, unique password on a server, and a spend limit on the API key.
+- One owner account, whose username and password come from `.env` (`user` / `password` locally), plus throwaway guest accounts. No sign-up. Use a long, unique password on a server, and a spend limit on the API key.
 - One board per user, with a fixed set of five columns.
 - Chat history lives in the browser and is lost on reload.
 - If two tabs edit at once, the last save wins.

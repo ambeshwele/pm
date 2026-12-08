@@ -21,7 +21,17 @@ CREATE TABLE IF NOT EXISTS boards (
   data       TEXT NOT NULL,
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+-- One row per AI chat message sent by a guest, for the guest chat limits.
+CREATE TABLE IF NOT EXISTS guest_chats (
+  id         INTEGER PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 """
+
+# Guest accounts are named GUEST_PREFIX + random hex, one per guest sign-in.
+GUEST_PREFIX = "guest-"
 
 
 def database_path() -> Path:
@@ -46,6 +56,40 @@ def init_db(usernames: list[str]) -> None:
             "INSERT OR IGNORE INTO users (username) VALUES (?)",
             [(username,) for username in usernames],
         )
+
+
+def create_user(username: str) -> None:
+    with connect() as conn:
+        conn.execute("INSERT INTO users (username) VALUES (?)", (username,))
+
+
+def delete_old_guests(days: int) -> None:
+    """Delete guest accounts, their boards and chat records older than `days`."""
+    old_guests = f"""
+        SELECT id FROM users
+        WHERE username LIKE '{GUEST_PREFIX}%' AND created_at < datetime('now', '-{int(days)} days')
+    """
+    with connect() as conn:
+        conn.execute(f"DELETE FROM guest_chats WHERE user_id IN ({old_guests})")
+        conn.execute(f"DELETE FROM boards WHERE user_id IN ({old_guests})")
+        conn.execute(f"DELETE FROM users WHERE id IN ({old_guests})")
+
+
+def record_guest_chat(user_id: int) -> None:
+    with connect() as conn:
+        conn.execute("INSERT INTO guest_chats (user_id) VALUES (?)", (user_id,))
+
+
+def guest_chat_counts(user_id: int) -> tuple[int, int]:
+    """Return (chats by this guest, chats by all guests in the last 24 hours)."""
+    with connect() as conn:
+        mine = conn.execute(
+            "SELECT COUNT(*) FROM guest_chats WHERE user_id = ?", (user_id,)
+        ).fetchone()[0]
+        today = conn.execute(
+            "SELECT COUNT(*) FROM guest_chats WHERE created_at > datetime('now', '-1 day')"
+        ).fetchone()[0]
+    return mine, today
 
 
 def get_user_id(username: str) -> int:

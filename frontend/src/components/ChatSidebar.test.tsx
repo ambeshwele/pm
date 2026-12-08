@@ -87,6 +87,14 @@ describe("ChatSidebar", () => {
     expect(chatBodies(fetchMock)).toHaveLength(1);
   });
 
+  it("shows the guest limit message from the server", async () => {
+    mockBackend(() => json(429, { detail: "Guest accounts can send 10 AI messages." }));
+    const chat = await openChat();
+
+    await send(chat, "Hello");
+    expect(await within(chat).findByText("Guest accounts can send 10 AI messages.")).toBeInTheDocument();
+  });
+
   it("disables Send and shows a loading indicator while waiting", async () => {
     let respond: (response: Response) => void = () => {};
     mockBackend(() => new Promise<Response>((resolve) => (respond = resolve)));

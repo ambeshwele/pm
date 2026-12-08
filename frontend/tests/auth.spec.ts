@@ -22,3 +22,12 @@ test("signs in, stays signed in on reload, and logs out", async ({ page }) => {
   await page.reload();
   await expect(page.getByRole("button", { name: /sign in/i })).toBeVisible();
 });
+
+test("guest login opens a fresh board of its own", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /use guest login/i }).click();
+  await page.getByRole("button", { name: /sign in/i }).click();
+  await expect(page.locator('[data-testid^="column-"]')).toHaveCount(5);
+  const me = await (await page.request.get("/api/auth/me")).json();
+  expect(me.username).toMatch(/^guest-/);
+});

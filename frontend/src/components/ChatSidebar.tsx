@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { sendChat, type ChatMessage } from "@/lib/api";
+import { ChatLimitError, sendChat, type ChatMessage } from "@/lib/api";
 import type { BoardData } from "@/lib/kanban";
 
 type ChatSidebarProps = {
@@ -39,11 +39,11 @@ export const ChatSidebar = ({ open, onClose, onBoardChange }: ChatSidebarProps) 
       if (result.board) {
         onBoardChange(result.board);
       }
-    } catch {
+    } catch (err) {
       // Drop the unanswered message so history stays user/assistant pairs; restore it for retry.
       setMessages(history);
       setInput(content);
-      setError("Could not reach the AI. Please try again.");
+      setError(err instanceof ChatLimitError ? err.message : "Could not reach the AI. Please try again.");
     } finally {
       setPending(false);
     }

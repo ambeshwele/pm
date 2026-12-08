@@ -6,13 +6,13 @@ FastAPI app managed with uv (Python 3.13). Runs in Docker via `scripts/start.sh`
 
 - `pyproject.toml`, `uv.lock` - dependencies (`fastapi`, `uvicorn[standard]`, `itsdangerous`, `anthropic`; dev: `pytest`, `httpx2` for `TestClient`)
 - `app/main.py` - FastAPI app. `SessionMiddleware` signs the session cookie with `SESSION_SECRET` (random per process if unset); `COOKIE_SECURE=true` makes it HTTPS-only (set by `docker-compose.yml`). API routes under `/api`, registered before the static mount. `StaticFiles(html=True)` serves `static/` at `/`
-- `app/auth.py` - single-user login with credentials from `APP_USERNAME` / `APP_PASSWORD` (defaults `user` / `password`, compared with `secrets.compare_digest`), logout, `/me`, and the `current_user` dependency (401 when not signed in); protected routes use `Depends(current_user)`
+- `app/auth.py` - owner login from `APP_USERNAME` / `APP_PASSWORD` (defaults `user` / `password`, compared with `secrets.compare_digest`); guest login from `GUEST_USERNAME` / `GUEST_PASSWORD` (default `guest` / `guest`) creates a new `guest-<hex>` user per sign-in and first deletes guests older than 7 days; Cloudflare Turnstile check (`TURNSTILE_SECRET_KEY`, off when unset, verified with urllib); `/config` for the sign-in page; logout, `/me`, and the `current_user` dependency (401 when not signed in); protected routes use `Depends(current_user)`
 - `app/models.py` - Pydantic `Card`, `Column`, `Board`; `Board` validator checks card references (see docs/DATABASE.md)
-- `app/db.py` - sqlite3 at `DATABASE_PATH` (default `data/app.db`, relative to the working dir); `init_db` creates dir, tables and users; `get_board` seeds the default board on first read; `save_board` upserts
+- `app/db.py` - sqlite3 at `DATABASE_PATH` (default `data/app.db`, relative to the working dir); `init_db` creates dir, tables and users; `get_board` seeds the default board on first read; `save_board` upserts; `create_user`, `delete_old_guests`, and the `guest_chats` table (`record_guest_chat`, `guest_chat_counts`) for guest accounts
 - `app/default_board.json` - default board, same data as the frontend `initialData`
 - `app/board.py` - board routes, require sign-in
 - `app/ai.py` - Claude client (`claude-opus-5-5`, `output_config={"effort": "medium"}`), created on first use from `ANTHROPIC_API_KEY`. `chat(board, message, history)` calls `messages.parse` with `SYSTEM_PROMPT` and structured output `ChatResult`; the user turn is the board JSON plus the message. Refusal returns a fixed reply
-- `app/chat.py` - chat route: runs `ai.chat`, converts and validates the AI board, saves it if valid
+- `app/chat.py` - chat route: checks guest limits (`GUEST_CHAT_LIMIT` 10 per guest, `GUEST_DAILY_CHAT_LIMIT` 200 per day for all guests, 429 past them), runs `ai.chat`, converts and validates the AI board, saves it if valid
 - `app/models.py` also holds `ChatRequest`, `ChatResponse` and the AI output models (`ChatResult`, `AIBoard` with cards as a list, since structured outputs do not allow dict-shaped objects)
 - `static/` - site served at `/`: the Next.js static export (`frontend/out/`). Gitignored; the Dockerfile copies it in. Mounted with `check_dir=False` so the app starts without it
 - `tests/` - pytest with FastAPI `TestClient`. `conftest.py` points `DATABASE_PATH` at a temp file for every test; `client` fixture runs the app lifespan (creates the DB); `signed_in` logs in
@@ -20,7 +20,8 @@ FastAPI app managed with uv (Python 3.13). Runs in Docker via `scripts/start.sh`
 ## Routes
 
 - `GET /api/health` -> `{"status": "ok"}`
-- `POST /api/auth/login` `{username, password}` -> `{username}` and session cookie, or 401
+- `GET /api/auth/config` -> `{guestUsername, guestPassword, turnstileSiteKey}`
+- `POST /api/auth/login` `{username, password, turnstileToken?}` -> `{username}` and session cookie; 400 captcha failed, 401 wrong credentials
 - `POST /api/auth/logout` -> clears the session
 - `GET /api/auth/me` -> `{username}` or 401
 - `GET /api/board` -> board JSON (default board on first read)

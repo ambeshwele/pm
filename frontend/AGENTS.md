@@ -18,8 +18,8 @@ npm run test:all
 
 - `src/app/layout.tsx` - root layout; loads Space Grotesk (`--font-display`) and Manrope (`--font-body`) via `next/font/google`
 - `src/app/page.tsx` - client component: checks `/api/auth/me`, renders nothing while checking, `LoginForm` when signed out, `KanbanBoard` when signed in
-- `src/lib/api.ts` - fetch helpers: `getCurrentUser`, `login`, `logout`, `getBoard`, `saveBoard`, `sendChat` (throws on non-2xx); `ChatMessage` type
-- `src/components/LoginForm.tsx` - username/password form, error text on failed login
+- `src/lib/api.ts` - fetch helpers: `getCurrentUser`, `getAuthConfig`, `login` (returns the username, throws with the message to show), `logout`, `getBoard`, `saveBoard`, `sendChat` (throws on non-2xx; `ChatLimitError` with the server's message on 429); `ChatMessage` type
+- `src/components/LoginForm.tsx` - username/password form with guest-login hint and fill button, Cloudflare Turnstile widget (explicit render, reset after a failed try) when the config has a site key, error text on failed login
 - `src/app/globals.css` - Tailwind import and color/surface CSS variables
 - `src/lib/kanban.ts` - data types, seed data and pure board logic
 - `src/components/KanbanBoard.tsx` - owns board state, drag and drop context, all mutation handlers

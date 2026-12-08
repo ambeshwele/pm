@@ -12,6 +12,12 @@ services:
       APP_USERNAME: ${APP_USERNAME:?set APP_USERNAME in .env}
       APP_PASSWORD: ${APP_PASSWORD:?set APP_PASSWORD in .env}
       SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET in .env}
+      # Optional: the login captcha is off until both Turnstile keys are set.
+      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+      # Public guest login shown on the sign-in page (defaults guest / guest).
+      GUEST_USERNAME: ${GUEST_USERNAME:-guest}
+      GUEST_PASSWORD: ${GUEST_PASSWORD:-guest}
       COOKIE_SECURE: "true"
     ports:
       - "127.0.0.1:${PORT:-3181}:8000"

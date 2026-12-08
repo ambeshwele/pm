@@ -58,7 +58,12 @@ APP_USERNAME=your-username
 APP_PASSWORD=a-long-unique-password
 SESSION_SECRET=paste-the-output-of-openssl-rand-hex-32
 PORT=3181
+TURNSTILE_SITE_KEY=your-turnstile-site-key
+TURNSTILE_SECRET_KEY=your-turnstile-secret-key
 ```
+
+- Turnstile (login captcha): in the Cloudflare dashboard open **Turnstile**, add a widget for hostname `pm.a4gtm.com` (mode **Managed**), and copy its site key and secret key here. Without both keys the captcha is off.
+- Anyone can sign in as `guest` / `guest` (change with `GUEST_USERNAME` / `GUEST_PASSWORD`). Each guest gets a separate board, deleted after 7 days, and 10 AI messages; all guests together get 200 AI messages a day.
 
 - Generate `SESSION_SECRET` with `openssl rand -hex 32`. Keeping it fixed means you stay signed in across deploys.
 - `.env` is never committed. `git reset --hard` in the deploy script leaves it alone.
@@ -75,7 +80,8 @@ It checks Docker, `.env` and that port 3181 is free, runs the first deploy (the 
 ## 5. Check it
 
 - https://pm.a4gtm.com loads with a valid certificate; http://pm.a4gtm.com redirects to HTTPS
-- Your `APP_USERNAME` / `APP_PASSWORD` works; `user` / `password` is rejected
+- Your `APP_USERNAME` / `APP_PASSWORD` works; `user` / `password` is rejected; the Turnstile check shows on the sign-in page
+- `guest` / `guest` opens a fresh sample board
 - Add a card and reload: it is still there. Ask the AI chat to move it: the board updates
 - `curl -m 5 http://72.61.8.212:3181` fails from your computer (the app only listens on 127.0.0.1)
 - The other sites (a4teams.com, a4gtm.com) still load

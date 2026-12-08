@@ -144,3 +144,41 @@ def test_live_moves_card_with_history(signed_in):
     assert "card-1" in done["cardIds"]
     assert all("card-1" not in column["cardIds"] for column in board["columns"] if column["id"] != "col-done")
     assert len(board["cards"]) == 8
+
+
+def guest_client(client):
+    client.post("/api/auth/login", json={"username": "guest", "password": "guest"})
+    return client
+
+
+def test_guest_chat_limit(monkeypatch, client):
+    from app import chat as chat_module
+
+    fake_ai(monkeypatch, ChatResult(reply="ok", board=None))
+    monkeypatch.setattr(chat_module, "GUEST_CHAT_LIMIT", 2)
+    guest = guest_client(client)
+    assert chat(guest, "one").status_code == 200
+    assert chat(guest, "two").status_code == 200
+    response = chat(guest, "three")
+    assert response.status_code == 429
+    assert "2 AI messages" in response.json()["detail"]
+
+
+def test_guest_daily_chat_limit(monkeypatch, client):
+    from fastapi.testclient import TestClient
+
+    from app import chat as chat_module
+    from app.main import app
+
+    fake_ai(monkeypatch, ChatResult(reply="ok", board=None))
+    monkeypatch.setattr(chat_module, "GUEST_DAILY_CHAT_LIMIT", 1)
+    assert chat(guest_client(client), "one").status_code == 200
+    assert chat(guest_client(TestClient(app)), "two").status_code == 429
+
+
+def test_owner_has_no_chat_limit(monkeypatch, signed_in):
+    from app import chat as chat_module
+
+    fake_ai(monkeypatch, ChatResult(reply="ok", board=None))
+    monkeypatch.setattr(chat_module, "GUEST_CHAT_LIMIT", 0)
+    assert chat(signed_in, "hi").status_code == 200

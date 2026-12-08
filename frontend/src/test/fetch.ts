@@ -27,6 +27,9 @@ export const mockBackend = (
     if (url === "/api/auth/me" || url === "/api/auth/login") {
       return json(200, { username: "user" });
     }
+    if (url === "/api/auth/config") {
+      return json(200, { guestUsername: "guest", guestPassword: "guest", turnstileSiteKey: "" });
+    }
     if (url === "/api/board") {
       return init?.method === "PUT" ? json(200, JSON.parse(init.body as string)) : json(200, board);
     }
