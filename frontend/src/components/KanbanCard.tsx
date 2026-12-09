@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import clsx from "clsx";
-import type { Card } from "@/lib/kanban";
+import { MAX_DETAILS, MAX_TITLE, type Card } from "@/lib/kanban";
 
 type KanbanCardProps = {
   card: Card;
@@ -62,6 +62,7 @@ export const KanbanCard = ({ card, onEdit, onDelete }: KanbanCardProps) => {
             onChange={(event) => setTitle(event.target.value)}
             aria-label="Card title"
             className="w-full rounded-xl border border-[var(--stroke)] bg-white px-3 py-2 text-sm font-medium text-[var(--navy-dark)] outline-none transition focus:border-[var(--primary-blue)]"
+            maxLength={MAX_TITLE}
             required
           />
           <textarea
@@ -69,6 +70,7 @@ export const KanbanCard = ({ card, onEdit, onDelete }: KanbanCardProps) => {
             onChange={(event) => setDetails(event.target.value)}
             aria-label="Card details"
             rows={3}
+            maxLength={MAX_DETAILS}
             className="w-full resize-none rounded-xl border border-[var(--stroke)] bg-white px-3 py-2 text-sm text-[var(--gray-text)] outline-none transition focus:border-[var(--primary-blue)]"
           />
           <div className="flex items-center gap-2">

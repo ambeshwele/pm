@@ -199,8 +199,8 @@ Approach: the VPS already runs nginx (ports 80/443, certbot) for ~25 sites and h
 Decisions:
 - [x] Server: the shared VPS (Ubuntu 24.04, 2 vCPU, 7.8 GB RAM, Docker 29, nginx 1.24, certbot 2.9), checked read-only over SSH
 - [x] Domain: `pm.a4gtm.com` (a4gtm.com DNS is on Cloudflare)
-- [x] Sign-in: single user from `APP_USERNAME` / `APP_PASSWORD` in `.env` (local default `user` / `password`)
-- [x] AI cost: monthly spend limit for the key in the Anthropic Console; no app-side rate limit
+- [x] Sign-in: single user from `APP_USERNAME` / `APP_PASSWORD` in `.env` (local default `user` / `password`). Later extended with a public guest login, see Part 12
+- [x] AI cost: monthly spend limit for the key in the Anthropic Console; no app-side rate limit. Later: guest chat limits and request size limits, see Part 12
 
 Code and config:
 - [x] `auth.py`: credentials from `APP_USERNAME` / `APP_PASSWORD` (defaults `user` / `password`), compared with `secrets.compare_digest`
@@ -227,3 +227,28 @@ Tests:
 - [x] On the VPS: https://pm.a4gtm.com has a valid certificate; HTTP redirects; port 3181 unreachable from outside; only the new credentials work; add, move and AI chat changes survive a reload and a deploy; other sites on the VPS unaffected; a push to `main` goes live within 5 minutes; a backup is taken
 
 - [x] Success: https://pm.a4gtm.com serves the app with private credentials, deploys itself from GitHub with rollback, and is backed up daily, without disturbing the other sites on the VPS.
+
+---
+
+## Part 12: Guest login, captcha and code review fixes
+
+Added after Part 11 went live, to let visitors try the app without the owner's password. Code review in `docs/code_review.md`.
+
+Guest login and captcha:
+- [x] Public guest login (`GUEST_USERNAME` / `GUEST_PASSWORD`, default `guest` / `guest`), shown on the sign-in page; each sign-in creates a `guest-<hex>` user with its own board; guests older than 7 days are deleted
+- [x] Guest AI limits: 10 messages per guest, 200 per day across all guests (`guest_chats` table, see docs/DATABASE.md)
+- [x] Cloudflare Turnstile on the sign-in form when `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` are set; the backend checks success, action and hostname (`TURNSTILE_HOSTNAMES`) and fails closed
+
+Code review fixes:
+- [x] Sessions whose account no longer exists are signed out (401) instead of failing with 500
+- [x] Board is read-only while the AI is answering, and chat waits for pending saves, so AI replies do not overwrite edits
+- [x] Size limits on chat messages, history (latest 20 turns) and boards (10 columns, 100 cards, title and details lengths); blank column titles rejected
+- [x] Guest chat limit is atomic; failed AI calls return 503 and do not use up a guest message; `max_tokens` gets a clear reply
+- [x] AI boards that add, remove or reorder columns are rejected
+- [x] Frontend handles failed board loads and saves (401 back to login, message, reload) and sends saves in order; captcha script and network errors on the sign-in page are shown
+- [x] Deploy script rolls back when `docker compose up` fails; image has a health check
+- [x] Turnstile check no longer sends a client-supplied IP
+
+Tests:
+- [x] pytest, Vitest and Playwright suites pass; each fix has a test that fails without it (deploy rollback rehearsed with a fake `docker`)
+

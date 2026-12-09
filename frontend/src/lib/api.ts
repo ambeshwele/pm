@@ -2,6 +2,10 @@ import type { BoardData } from "@/lib/kanban";
 
 export type ChatMessage = { role: "user" | "assistant"; content: string };
 
+// Same limits as the backend (backend/app/models.py).
+export const MAX_MESSAGE = 4000;
+const MAX_HISTORY = 20;
+
 const postJson = (url: string, body?: unknown) =>
   fetch(url, {
     method: "POST",
@@ -82,7 +86,12 @@ export const sendChat = async (
   message: string,
   history: ChatMessage[]
 ): Promise<{ reply: string; board: BoardData | null }> => {
-  const response = await postJson("/api/chat", { message, history });
+  // Only the latest turns (history is user/assistant pairs, so an even count keeps it starting
+  // with a user turn), each cut to the backend limit: AI replies can be longer than it.
+  const recent = history
+    .slice(-MAX_HISTORY)
+    .map((turn) => ({ ...turn, content: turn.content.slice(0, MAX_MESSAGE) }));
+  const response = await postJson("/api/chat", { message, history: recent });
   if (response.status === 429) {
     throw new ChatLimitError((await response.json()).detail);
   }

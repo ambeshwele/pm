@@ -1,14 +1,24 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ChatLimitError, sendChat, type ChatMessage } from "@/lib/api";
+import { ChatLimitError, MAX_MESSAGE, sendChat, type ChatMessage } from "@/lib/api";
 import type { BoardData } from "@/lib/kanban";
 
 type ChatSidebarProps = {
   open: boolean;
   onClose: () => void;
   onBoardChange: (board: BoardData) => void;
+  // Called with true while a message is waiting for the AI, then false.
+  onPendingChange: (pending: boolean) => void;
+  // Resolves once board changes made before sending are saved, so the AI sees them.
+  waitForSaves: () => Promise<void>;
 };
 
-export const ChatSidebar = ({ open, onClose, onBoardChange }: ChatSidebarProps) => {
+export const ChatSidebar = ({
+  open,
+  onClose,
+  onBoardChange,
+  onPendingChange,
+  waitForSaves,
+}: ChatSidebarProps) => {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [pending, setPending] = useState(false);
@@ -33,7 +43,9 @@ export const ChatSidebar = ({ open, onClose, onBoardChange }: ChatSidebarProps) 
     setInput("");
     setError(null);
     setPending(true);
+    onPendingChange(true);
     try {
+      await waitForSaves();
       const result = await sendChat(content, history);
       setMessages((current) => [...current, { role: "assistant", content: result.reply }]);
       if (result.board) {
@@ -46,6 +58,7 @@ export const ChatSidebar = ({ open, onClose, onBoardChange }: ChatSidebarProps) 
       setError(err instanceof ChatLimitError ? err.message : "Could not reach the AI. Please try again.");
     } finally {
       setPending(false);
+      onPendingChange(false);
     }
   };
 
@@ -104,6 +117,7 @@ export const ChatSidebar = ({ open, onClose, onBoardChange }: ChatSidebarProps) 
             value={input}
             onChange={(event) => setInput(event.target.value)}
             aria-label="Message"
+            maxLength={MAX_MESSAGE}
             placeholder="Message the AI"
             className="min-w-0 flex-1 rounded-full border border-[var(--stroke)] px-4 py-2 text-sm text-[var(--navy-dark)] outline-none transition focus:border-[var(--primary-blue)]"
           />

@@ -39,6 +39,8 @@ Fix: make `current_user` look the user up and return 401 when the row is missing
 
 #### H2. AI chat reply overwrites edits made while the AI was thinking
 
+**Status: fixed.** While a chat message is pending, the board columns are `inert` (read-only, dimmed, with a status line), and the chat waits for queued board saves before sending, so the backend reads the latest board. Tests: "locks the board while the AI is answering", "waits for a pending board save before sending" (`ChatSidebar.test.tsx`).
+
 `backend/app/chat.py:35-43`, `frontend/src/components/KanbanBoard.tsx:203`
 
 `/api/chat` reads the board at the start of the request, the model takes several seconds (often 10-30 s with Opus), then the returned board replaces the stored one wholesale. The board stays fully editable while the chat is pending. Scenario: user asks the AI to "add a card for release notes", then drags another card to Done while it is thinking. The drag is saved by `PUT /api/board`, then the chat response saves the AI's board (built from the old snapshot) and `onBoardChange` swaps it into the UI. The drag is silently lost, both on screen and in the database.
@@ -46,6 +48,8 @@ Fix: make `current_user` look the user up and return 401 when the row is missing
 Fix (simple option): disable board editing while a chat request is pending (lift `pending` from `ChatSidebar` to `KanbanBoard`). Stronger option: store a board version/`updated_at`, send it with the chat, and refuse to save the AI's board if the stored board changed in the meantime (reply with a note asking the user to retry).
 
 #### H3. Unbounded chat input on a public login with a paid model
+
+**Status: fixed.** Limits in `models.py`: message and each history message up to 4000 characters, history up to 20 turns (the frontend sends only the latest 20), boards up to 10 columns and 100 cards, titles up to 200 and details up to 1000 characters. Worst case is now roughly 50k input tokens per call instead of about 250k. Inputs in the frontend have matching `maxLength`. Stored boards on the live server were checked against the new limits before the change (largest: 10 cards, 58-character details). Tests: `test_rejects_oversized_chat`, `test_accepts_chat_at_the_limits`, `test_oversized_ai_board_is_not_saved`, new cases in `test_put_rejects_invalid_board`, "sends only the latest 20 turns of history". History turns are also cut to 4000 characters on the frontend, since AI replies can be longer and would otherwise make every later message in the conversation fail (test: "cuts long AI replies in the history to the backend limit").
 
 `backend/app/models.py:41-43`, `backend/app/chat.py`, `backend/app/models.py:18-20`
 
@@ -111,33 +115,49 @@ Fix: record the guest chat only after a successful AI call (or delete the row on
 
 #### L1. Changing the owner password does not sign out existing sessions
 
+**Status: documented.** `docs/DEPLOY.md` now says to set a new `SESSION_SECRET` to sign everyone out after a password change. A renamed owner is already signed out by the H1 fix.
+
 `backend/app/auth.py:102-105`. The session only stores the username, so a stolen or old session cookie stays valid for 14 days after `APP_PASSWORD` changes. Rotating `SESSION_SECRET` is the only way to revoke it. Worth a line in `docs/DEPLOY.md` ("to sign everyone out, change `SESSION_SECRET`"), or store a password fingerprint in the session.
 
 #### L2. Spoofable client IP passed to Turnstile
+
+**Status: fixed.** The Turnstile check no longer sends `remoteip` (it is optional).
 
 `backend/app/auth.py:99`. `cf-connecting-ip` is trusted from any client. nginx on the VPS also accepts direct connections to the origin IP (not only from Cloudflare), so a client can set this header to any value. It only feeds Turnstile's optional `remoteip` check, so the impact is limited to weakening that check. Prefer `X-Real-IP` set by nginx, or restrict the origin to Cloudflare IP ranges.
 
 #### L3. No login attempt limit when Turnstile is off
 
+**Status: not fixed (needs a decision).** Production has Turnstile on. An app-level limit needs a trustworthy client IP, which the app does not have behind Cloudflare without nginx `real_ip` configuration; a per-account lockout instead would let anyone lock the owner out. The right fix is nginx `real_ip` (Cloudflare ranges) plus `limit_req` on `/api/auth/login`, which changes the shared VPS nginx and needs explicit approval.
+
 `backend/app/auth.py:97-113`. Without Turnstile keys (local runs, or if the keys are removed in production) there is no throttling of password guesses for the owner account. Production has Turnstile configured, so this is hardening only. nginx `limit_req` on `/api/auth/login` would cover it without app code.
 
 #### L4. Turnstile script failure leaves sign-in blocked
+
+**Status: fixed.** A script load error shows "The captcha could not load...". Test: "explains when the captcha script cannot load".
 
 `frontend/src/components/LoginForm.tsx:30-41`. `loadTurnstile` has no `onerror`. If the Cloudflare script is blocked (ad blocker, network error), the widget never appears and the form keeps saying "Please complete the captcha" with no explanation. Add `script.onerror` and show "Captcha could not load; disable blockers or try again".
 
 #### L5. Network errors on first load show a blank page
 
+**Status: fixed.** An unreachable server shows the login form; a failed config fetch leaves the form usable. Test: "shows the login form when the server cannot be reached".
+
 `frontend/src/app/page.tsx:12-14`. `getCurrentUser()` rejects on a network error (server down, deploy in progress) and the page stays blank (`username === undefined` renders `null`). A catch that treats it as signed out, or a retry message, would be clearer.
 
 #### L6. Empty column titles are accepted
+
+**Status: fixed.** The frontend trims titles and puts the old title back when blank; the backend requires 1-200 characters. Tests: "keeps the old column title when the new one is blank", "trims a renamed column title", "empty column title" case.
 
 `frontend/src/components/KanbanColumn.tsx:89-93`, `backend/app/models.py:12-15`. Clearing a column title and blurring saves `""`. `Column.title` has no `min_length`. Either keep the old title when the input is blank or add `min_length=1` (the frontend would then also need to handle the 422, see M1).
 
 #### L7. Container runs as root and has no health check
 
+**Status: partly fixed.** The image now has a `HEALTHCHECK` on `/api/health`. Running as a non-root user is not done: the files in the existing `pm-data` volume on the server are owned by root, so the switch needs a one-time `chown` on the server, to be done together with that change.
+
 `Dockerfile`. The app runs as root inside the container. A `USER` with ownership of `/app/data` is cheap hardening. A Compose `healthcheck` on `/api/health` would also let `docker compose ps` show unhealthy containers; the deploy script already checks health itself, so this is optional.
 
 #### L8. Backups stay on the same server
+
+**Status: not fixed (needs a decision).** `docs/DEPLOY.md` documents a manual `scp` of the backups. Automating it needs an off-site destination (another machine, object storage) to be chosen.
 
 `scripts/backup.sh`. Daily backups are written to `/var/www/pm/backups` on the VPS itself, so a lost disk or server loses the database and its backups together. Copying them off the server (even a weekly `rsync`/`scp` from another machine) would close that gap.
 
@@ -158,6 +178,8 @@ Missing tests that match the findings above:
 - Deploy script: failed `docker compose up` rolls back (M2); the existing rehearsal covers build failure and crash on start, not this path.
 
 ## Documentation drift
+
+**Status: fixed.** `docs/PLAN.md` has a Part 12 for the guest login, captcha and these fixes; `docs/DATABASE.md` covers `guest_chats`, guest users and the size limits.
 
 - `docs/PLAN.md` Part 11 still records "single user" sign-in and "no app-side rate limit"; guest login, guest chat limits and Turnstile were added afterwards and have no plan entry.
 - `docs/DATABASE.md` lists the `users` and `boards` tables but not `guest_chats`, nor how guest users are created and purged.

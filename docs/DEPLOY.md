@@ -118,7 +118,7 @@ docker compose start app
 | nginx logs | `tail -f /var/log/nginx/pm.error.log` |
 | Deploy log | `tail -f /var/log/pm-deploy.log` |
 | Restart | `docker compose restart` |
-| Change password | Edit `APP_PASSWORD` in `.env`, then `docker compose up -d` |
+| Change password | Edit `APP_PASSWORD` in `.env`, then `docker compose up -d`. Existing sessions stay signed in; to sign everyone out, also set a new `SESSION_SECRET` |
 
 Do not run `docker compose down -v`: `-v` deletes the database volume.
 
@@ -129,7 +129,7 @@ Do not run `docker compose down -v`: `-v` deletes the database volume.
 - **"required variable ... is missing a value"**: a value is missing from `.env` (step 3).
 - **A push did not go live**: read `/var/log/pm-deploy.log`. A failed build or health check rolls back and records the commit in `.failed-commit`; push a fix or run `./scripts/vps-deploy.sh --force`.
 - **Chat says it could not reach the AI**: check `ANTHROPIC_API_KEY` and the spend limit, then `docker compose logs app`.
-- **Changing `APP_USERNAME`** starts a new, empty board for the new name. The old board stays in the database under the old name.
+- **Changing `APP_USERNAME`** starts a new, empty board for the new name and signs out sessions of the old name. The old board stays in the database under the old name.
 
 ## Removing it
 

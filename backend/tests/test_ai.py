@@ -98,6 +98,36 @@ def test_rejects_empty_message(signed_in):
     assert chat(signed_in, "").status_code == 422
 
 
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"message": "x" * 4001, "history": []},
+        {"message": "hi", "history": [{"role": "user", "content": "x" * 4001}]},
+        {"message": "hi", "history": [{"role": "user", "content": "x"}, {"role": "assistant", "content": "y"}] * 11},
+    ],
+    ids=["long message", "long history message", "too many history turns"],
+)
+def test_rejects_oversized_chat(monkeypatch, signed_in, body):
+    messages = fake_ai(monkeypatch, ChatResult(reply="ok", board=None))
+    assert signed_in.post("/api/chat", json=body).status_code == 422
+    assert messages.calls == []
+
+
+def test_accepts_chat_at_the_limits(monkeypatch, signed_in):
+    fake_ai(monkeypatch, ChatResult(reply="ok", board=None))
+    history = [{"role": "user", "content": "x" * 4000}, {"role": "assistant", "content": "y"}] * 10
+    assert chat(signed_in, "x" * 4000, history).status_code == 200
+
+
+def test_oversized_ai_board_is_not_saved(monkeypatch, signed_in):
+    before = signed_in.get("/api/board").json()
+    big = json.loads(json.dumps(before))
+    big["cards"]["card-1"]["details"] = "x" * 1001
+    fake_ai(monkeypatch, ChatResult(reply="Done.", board=ai_board(big)))
+    assert chat(signed_in, "Write a lot").json() == {"reply": "Done." + INVALID_BOARD_NOTE, "board": None}
+    assert signed_in.get("/api/board").json() == before
+
+
 def test_rejects_bad_history_role(signed_in):
     response = chat(signed_in, "hi", [{"role": "system", "content": "x"}])
     assert response.status_code == 422

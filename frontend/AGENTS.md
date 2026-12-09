@@ -17,13 +17,13 @@ npm run test:all
 ## Layout
 
 - `src/app/layout.tsx` - root layout; loads Space Grotesk (`--font-display`) and Manrope (`--font-body`) via `next/font/google`
-- `src/app/page.tsx` - client component: checks `/api/auth/me`, renders nothing while checking, `LoginForm` when signed out, `KanbanBoard` when signed in
+- `src/app/page.tsx` - client component: checks `/api/auth/me`, renders nothing while checking, `LoginForm` when signed out or when the server cannot be reached, `KanbanBoard` when signed in
 - `src/lib/api.ts` - fetch helpers: `getCurrentUser`, `getAuthConfig`, `login` (returns the username, throws with the message to show), `logout`, `getBoard`, `saveBoard` (both throw `SignedOutError` on 401 and `Error` on other non-2xx), `sendChat` (throws on non-2xx; `ChatLimitError` with the server's message on 429); `ChatMessage` type
-- `src/components/LoginForm.tsx` - username/password form with guest-login hint and fill button, Cloudflare Turnstile widget (explicit render, reset after a failed try) when the config has a site key, error text on failed login
+- `src/components/LoginForm.tsx` - username/password form with guest-login hint and fill button, Cloudflare Turnstile widget (explicit render, reset after a failed try) when the config has a site key, error text on failed login or when the captcha script cannot load
 - `src/app/globals.css` - Tailwind import and color/surface CSS variables
 - `src/lib/kanban.ts` - data types, seed data and pure board logic
 - `src/components/KanbanBoard.tsx` - owns board state, drag and drop context, all mutation handlers
-- `src/components/KanbanColumn.tsx` - droppable column, `ColumnTitle` input (saves on blur / Enter; keyed by title so it resets when the board changes elsewhere), sortable card list, add-card form
+- `src/components/KanbanColumn.tsx` - droppable column, `ColumnTitle` input (saves the trimmed title on blur / Enter, puts the old title back when blank; keyed by title so it resets when the board changes elsewhere), sortable card list, add-card form
 - `src/components/KanbanCard.tsx` - sortable card with Edit (inline title/details form, Save / Cancel) and Remove buttons; not draggable while editing
 - `src/components/KanbanCardPreview.tsx` - card rendered in the drag overlay
 - `src/components/NewCardForm.tsx` - collapsible title/details form
@@ -55,13 +55,14 @@ type BoardData = { columns: Column[]; cards: Record<string, Card> };
 - `DndContext` with `PointerSensor` (6px activation distance) and `closestCorners`; `DragOverlay` shows `KanbanCardPreview`.
 - Handlers: drag end -> `moveCard`; rename column; add card (empty details become "No details yet."); edit card; delete card.
 - Header shows column titles as pills, an "AI chat" toggle and a Log out button (`onLogout` prop).
-- Renders `ChatSidebar` beside the board; `onBoardChange={setBoard}` (no PUT, the backend already saved it).
+- Renders `ChatSidebar` beside the board; `onBoardChange={setBoard}` (no PUT, the backend already saved it); `onPendingChange` makes the columns `inert` (read-only, dimmed, with a status line) while the AI answers, since its reply replaces the whole board; `waitForSaves` lets the chat wait for queued saves before sending.
+- Inputs have `maxLength` matching the backend limits (`MAX_TITLE`, `MAX_DETAILS` in `kanban.ts`, `MAX_MESSAGE` in `api.ts`).
 
 ## Chat sidebar (`ChatSidebar`)
 
 - Closed by default; toggled by the header "AI chat" button, closed by its Close button. Uses the `hidden` attribute (Tailwind preflight hides it) so the conversation survives closing.
 - Wide screens (`xl`): sticky 384px column to the right of the board. Narrower: fixed overlay on the right (full width below `sm`).
-- Conversation is component state only. Each send posts `{message, history}` where history is the turns before this message.
+- Conversation is component state only. Each send waits for pending board saves, then posts `{message, history}` where history is the latest 20 turns before this message.
 - While waiting: Send disabled, "Thinking..." (`role="status"`). On failure: the unanswered message is removed and put back in the input, and an error shows.
 - User bubbles navy, assistant bubbles light surface; purple Send button.
 
@@ -83,8 +84,8 @@ Colors come from CSS variables in `globals.css` and are used as Tailwind arbitra
 
 - `src/lib/kanban.test.ts` - `moveCard` reorder, cross-column move, drop on column, empty column, unknown ids, drop on self; `createId`
 - `src/components/KanbanBoard.test.tsx` (API mocked) - loads board, loading state, rename on blur / Enter / unchanged, add and remove, empty title ignored, cancel add, edit, cancel edit, empty edit title; asserts the saved board each time; load and save errors (401 -> `onLogout`, 500 message, failed save alert and reload, saves sent in order)
-- `src/components/ChatSidebar.test.tsx` (API mocked) - open/close, sends history, renders replies, board replaced (not re-saved), error keeps the message, Send disabled while waiting, empty message ignored
-- `src/app/page.test.tsx` - auth flow with `fetch` stubbed: signed out, already signed in, valid and invalid login, logout
+- `src/components/ChatSidebar.test.tsx` (API mocked) - open/close, sends history, renders replies, board replaced (not re-saved), error keeps the message, Send disabled while waiting, empty message ignored, board locked while waiting, history capped at 20 turns, waits for a pending save
+- `src/app/page.test.tsx` - auth flow with `fetch` stubbed: signed out, already signed in, valid and invalid login, logout, server unreachable, captcha script error
 - `tests/kanban.spec.ts` - resets the board, then: loads board; add, edit, rename, remove and drag each survive a reload
 - `tests/chat.spec.ts` - `/api/chat` mocked with `page.route`: reply updates the board without reload; failure shows the error
 - `tests/auth.spec.ts` - login form first, wrong password, session survives reload, logout

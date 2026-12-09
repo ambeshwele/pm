@@ -88,4 +88,27 @@ describe("Home", () => {
     expect(await screen.findByRole("button", { name: /sign in/i })).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith("/api/auth/logout", expect.objectContaining({ method: "POST" }));
   });
+
+  it("shows the login form when the server cannot be reached", async () => {
+    mockFetch(() => Promise.reject(new TypeError("Failed to fetch")));
+    render(<Home />);
+    expect(await screen.findByRole("button", { name: /sign in/i })).toBeInTheDocument();
+  });
+
+  it("explains when the captcha script cannot load", async () => {
+    mockFetch((url) =>
+      url === "/api/auth/config"
+        ? json(200, { guestUsername: "guest", guestPassword: "guest", turnstileSiteKey: "site-key" })
+        : json(401, { detail: "Not signed in" })
+    );
+    render(<Home />);
+    await screen.findByRole("button", { name: /sign in/i });
+    const script = await vi.waitFor(() => {
+      const found = document.head.querySelector<HTMLScriptElement>('script[src*="turnstile"]');
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    script.dispatchEvent(new Event("error"));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/captcha could not load/i);
+  });
 });

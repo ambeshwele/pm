@@ -117,4 +117,77 @@ describe("ChatSidebar", () => {
     await userEvent.click(within(chat).getByRole("button", { name: "Send" }));
     expect(chatBodies(fetchMock)).toHaveLength(0);
   });
+
+  it("locks the board while the AI is answering", async () => {
+    let answer: () => void = () => {};
+    mockBackend(
+      () => new Promise((resolve) => (answer = () => resolve(json(200, { reply: "Done", board: null }))))
+    );
+    const chat = await openChat();
+    const columns = screen.getByTestId("board-columns");
+    expect(columns).not.toHaveAttribute("inert");
+
+    await send(chat, "Add a card");
+    await vi.waitFor(() => expect(columns).toHaveAttribute("inert"));
+    expect(screen.getByText(/board is locked/i)).toBeInTheDocument();
+
+    answer();
+    expect(await within(chat).findByText("Done")).toBeInTheDocument();
+    expect(columns).not.toHaveAttribute("inert");
+  });
+
+  it("sends only the latest 20 turns of history", async () => {
+    const { fetchMock } = mockBackend();
+    const chat = await openChat();
+    for (let i = 1; i <= 11; i++) {
+      await send(chat, `m${i}`);
+      await within(chat).findByText(`Echo: m${i}`);
+    }
+    const last = chatBodies(fetchMock).at(-1);
+    expect(last.history).toHaveLength(20);
+    expect(last.history[0]).toEqual({ role: "user", content: "m1" });
+    await send(chat, "m12");
+    await within(chat).findByText("Echo: m12");
+    expect(chatBodies(fetchMock).at(-1).history[0]).toEqual({ role: "user", content: "m2" });
+  });
+
+  it("waits for a pending board save before sending", async () => {
+    const order: string[] = [];
+    let finishSave: () => void = () => {};
+    const { fetchMock } = mockBackend();
+    const defaultHandler = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === "/api/board" && init?.method === "PUT") {
+        order.push("save start");
+        await new Promise<void>((resolve) => (finishSave = resolve));
+        order.push("save done");
+      }
+      if (url === "/api/chat") {
+        order.push("chat");
+      }
+      return defaultHandler(url, init);
+    });
+    const chat = await openChat();
+    const title = within(screen.getAllByTestId(/^column-/)[0]).getByLabelText("Column title");
+    await userEvent.clear(title);
+    await userEvent.type(title, "Renamed{Enter}");
+    await send(chat, "What changed?");
+    await vi.waitFor(() => expect(order).toEqual(["save start"]));
+    finishSave();
+    await within(chat).findByText("Echo: What changed?");
+    expect(order).toEqual(["save start", "save done", "chat"]);
+  });
+
+  it("cuts long AI replies in the history to the backend limit", async () => {
+    const { fetchMock } = mockBackend(({ message }) =>
+      json(200, { reply: message === "long" ? "x".repeat(5000) : "ok", board: null })
+    );
+    const chat = await openChat();
+    await send(chat, "long");
+    await within(chat).findByText("x".repeat(5000));
+    await send(chat, "next");
+    await within(chat).findByText("ok");
+    expect(chatBodies(fetchMock).at(-1).history[1].content).toHaveLength(4000);
+  });
 });
+

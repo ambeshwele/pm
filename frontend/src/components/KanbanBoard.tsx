@@ -26,6 +26,9 @@ export const KanbanBoard = ({ onLogout }: KanbanBoardProps) => {
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // While the AI is answering, the board is read-only: its reply replaces the whole board,
+  // which would otherwise drop edits made in the meantime.
+  const [chatPending, setChatPending] = useState(false);
   const saves = useRef(Promise.resolve());
 
   const sensors = useSensors(
@@ -209,7 +212,17 @@ export const KanbanBoard = ({ onLogout }: KanbanBoardProps) => {
             onDragStart={handleDragStart}
             onDragEnd={handleDragEnd}
           >
-            <section className="grid gap-6 lg:grid-cols-5">
+            {chatPending ? (
+              <p role="status" className="-mb-6 text-sm font-semibold text-[var(--gray-text)]">
+                The board is locked while the AI is answering.
+              </p>
+            ) : null}
+            <section
+              inert={chatPending}
+              aria-busy={chatPending}
+              data-testid="board-columns"
+              className={`grid gap-6 lg:grid-cols-5 transition ${chatPending ? "opacity-60" : ""}`}
+            >
               {board.columns.map((column) => (
                 <KanbanColumn
                   key={column.id}
@@ -232,7 +245,13 @@ export const KanbanBoard = ({ onLogout }: KanbanBoardProps) => {
           </DndContext>
         </main>
       </div>
-      <ChatSidebar open={chatOpen} onClose={() => setChatOpen(false)} onBoardChange={setBoard} />
+      <ChatSidebar
+        open={chatOpen}
+        onClose={() => setChatOpen(false)}
+        onBoardChange={setBoard}
+        onPendingChange={setChatPending}
+        waitForSaves={() => saves.current}
+      />
     </div>
   );
 };

@@ -61,7 +61,7 @@ def turnstile_hostnames() -> set[str]:
     return {name.strip() for name in os.environ.get("TURNSTILE_HOSTNAMES", "").split(",") if name.strip()}
 
 
-def passes_turnstile(token: str, remote_ip: str | None) -> bool:
+def passes_turnstile(token: str) -> bool:
     """Check a Cloudflare Turnstile token: success, the login action and an allowed hostname.
 
     Captcha is off when TURNSTILE_SECRET_KEY is unset. Any error fails closed.
@@ -72,10 +72,9 @@ def passes_turnstile(token: str, remote_ip: str | None) -> bool:
     hostnames = turnstile_hostnames()
     if not token or len(token) > 2048 or not hostnames:
         return False
-    form = {"secret": secret, "response": token}
-    if remote_ip:
-        form["remoteip"] = remote_ip
-    data = urllib.parse.urlencode(form).encode()
+    # No `remoteip`: it is optional, and behind Cloudflare the only source for it is a
+    # client-supplied header that anyone reaching the origin directly can forge.
+    data = urllib.parse.urlencode({"secret": secret, "response": token}).encode()
     try:
         with urllib.request.urlopen(TURNSTILE_VERIFY_URL, data=data, timeout=10) as response:
             result = json.load(response)
@@ -99,8 +98,7 @@ def config():
 
 @router.post("/login")
 def login(body: LoginRequest, request: Request):
-    remote_ip = request.headers.get("cf-connecting-ip") or request.headers.get("x-real-ip") or (request.client and request.client.host)
-    if not passes_turnstile(body.turnstileToken, remote_ip):
+    if not passes_turnstile(body.turnstileToken):
         raise HTTPException(status_code=400, detail="Captcha check failed, please try again")
     if matches(body.username, username()) and matches(body.password, password()):
         request.session.clear()

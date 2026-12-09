@@ -2,7 +2,7 @@ import { useState } from "react";
 import clsx from "clsx";
 import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import type { Card, Column } from "@/lib/kanban";
+import { MAX_TITLE, type Card, type Column } from "@/lib/kanban";
 import { KanbanCard } from "@/components/KanbanCard";
 import { NewCardForm } from "@/components/NewCardForm";
 
@@ -87,8 +87,12 @@ const ColumnTitle = ({ title, onRename }: ColumnTitleProps) => {
       value={value}
       onChange={(event) => setValue(event.target.value)}
       onBlur={() => {
-        if (value !== title) {
-          onRename(value);
+        const next = value.trim();
+        // A blank title is not allowed: put the old one back.
+        if (!next) {
+          setValue(title);
+        } else if (next !== title) {
+          onRename(next);
         }
       }}
       onKeyDown={(event) => {
@@ -98,6 +102,7 @@ const ColumnTitle = ({ title, onRename }: ColumnTitleProps) => {
       }}
       className="mt-3 w-full bg-transparent font-display text-lg font-semibold text-[var(--navy-dark)] outline-none"
       aria-label="Column title"
+      maxLength={MAX_TITLE}
     />
   );
 };

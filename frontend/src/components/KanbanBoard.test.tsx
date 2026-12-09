@@ -60,6 +60,23 @@ describe("KanbanBoard", () => {
     expect(lastSaved().columns[0].title).toBe("Ideas");
   });
 
+  it("keeps the old column title when the new one is blank", async () => {
+    const column = await renderBoard();
+    const input = within(column).getByLabelText("Column title");
+    await userEvent.clear(input);
+    await userEvent.type(input, "   {Enter}");
+    expect(input).toHaveValue(initialData.columns[0].title);
+    expect(savedBoards()).toHaveLength(0);
+  });
+
+  it("trims a renamed column title", async () => {
+    const column = await renderBoard();
+    const input = within(column).getByLabelText("Column title");
+    await userEvent.clear(input);
+    await userEvent.type(input, "  Ideas  {Enter}");
+    expect(lastSaved().columns[0].title).toBe("Ideas");
+  });
+
   it("does not save when a column title is unchanged", async () => {
     const column = await renderBoard();
     await userEvent.click(within(column).getByLabelText("Column title"));

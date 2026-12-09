@@ -11,7 +11,7 @@ Project Management MVP: Kanban board with sign-in and AI chat sidebar. Parts 1-7
 - `scripts/` - Docker start/stop scripts; VPS `vps-setup.sh`, `vps-deploy.sh`, `backup.sh`; see `scripts/AGENTS.md`
 - `docker-compose.yml` - VPS deployment: app on 127.0.0.1:3181 behind the server's nginx; see `docs/DEPLOY.md`
 - `Dockerfile` - Node stage builds the frontend; uv Python 3.13 stage copies `frontend/out` to `static/`, runs uvicorn on container port 8000, mapped to host port 8080 by `scripts/start.sh`
-- `docs/PLAN.md` - 11-part roadmap with checklists; tick items off as they are done
+- `docs/PLAN.md` - 12-part roadmap (Part 12: guest login, captcha, code review fixes) with checklists; tick items off as they are done
 - `docs/DATABASE.md` - SQLite schema and board validation rules; `docs/schema.json` - board JSON schema
 - `README.md` - user-facing docs of the built app (quick start, API reference, testing, config)
 

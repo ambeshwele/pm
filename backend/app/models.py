@@ -2,22 +2,31 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
+# Size limits. Every chat sends the board and history to a paid model, and the guest login
+# is public, so requests are capped well above normal use.
+MAX_TITLE = 200
+MAX_DETAILS = 1000
+MAX_COLUMNS = 10
+MAX_CARDS = 100
+MAX_MESSAGE = 4000
+MAX_HISTORY = 20
+
 
 class Card(BaseModel):
-    id: str = Field(min_length=1)
-    title: str = Field(min_length=1)
-    details: str
+    id: str = Field(min_length=1, max_length=100)
+    title: str = Field(min_length=1, max_length=MAX_TITLE)
+    details: str = Field(max_length=MAX_DETAILS)
 
 
 class Column(BaseModel):
-    id: str = Field(min_length=1)
-    title: str
+    id: str = Field(min_length=1, max_length=100)
+    title: str = Field(min_length=1, max_length=MAX_TITLE)
     cardIds: list[str]
 
 
 class Board(BaseModel):
-    columns: list[Column]
-    cards: dict[str, Card]
+    columns: list[Column] = Field(max_length=MAX_COLUMNS)
+    cards: dict[str, Card] = Field(max_length=MAX_CARDS)
 
     @model_validator(mode="after")
     def check_references(self):
@@ -35,12 +44,13 @@ class Board(BaseModel):
 
 class ChatMessage(BaseModel):
     role: Literal["user", "assistant"]
-    content: str
+    content: str = Field(max_length=MAX_MESSAGE)
 
 
 class ChatRequest(BaseModel):
-    message: str = Field(min_length=1)
-    history: list[ChatMessage] = []
+    message: str = Field(min_length=1, max_length=MAX_MESSAGE)
+    # The frontend sends only the latest turns.
+    history: list[ChatMessage] = Field(default=[], max_length=MAX_HISTORY)
 
 
 class ChatResponse(BaseModel):

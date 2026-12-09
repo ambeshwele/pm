@@ -10,11 +10,13 @@
     "columns": {
       "description": "Columns in display order.",
       "type": "array",
+      "maxItems": 10,
       "items": { "$ref": "#/$defs/column" }
     },
     "cards": {
       "description": "Cards keyed by card id.",
       "type": "object",
+      "maxProperties": 100,
       "additionalProperties": { "$ref": "#/$defs/card" }
     }
   },
@@ -24,8 +26,8 @@
       "required": ["id", "title", "cardIds"],
       "additionalProperties": false,
       "properties": {
-        "id": { "type": "string", "minLength": 1 },
-        "title": { "type": "string" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
         "cardIds": {
           "description": "Card ids in display order, top to bottom.",
           "type": "array",
@@ -39,9 +41,9 @@
       "required": ["id", "title", "details"],
       "additionalProperties": false,
       "properties": {
-        "id": { "type": "string", "minLength": 1 },
-        "title": { "type": "string", "minLength": 1 },
-        "details": { "type": "string" }
+        "id": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "details": { "type": "string", "maxLength": 1000 }
       }
     }
   },

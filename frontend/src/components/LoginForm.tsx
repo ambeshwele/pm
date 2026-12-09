@@ -28,7 +28,7 @@ declare global {
 const TURNSTILE_SCRIPT = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 
 const loadTurnstile = () =>
-  new Promise<Turnstile>((resolve) => {
+  new Promise<Turnstile>((resolve, reject) => {
     if (window.turnstile) {
       resolve(window.turnstile);
       return;
@@ -37,6 +37,10 @@ const loadTurnstile = () =>
     script.src = TURNSTILE_SCRIPT;
     script.async = true;
     script.onload = () => resolve(window.turnstile!);
+    script.onerror = () => {
+      script.remove();
+      reject(new Error("Turnstile script failed to load"));
+    };
     document.head.appendChild(script);
   });
 
@@ -50,7 +54,8 @@ export const LoginForm = ({ onLogin }: LoginFormProps) => {
   const widgetRef = useRef<{ turnstile: Turnstile; id: string } | null>(null);
 
   useEffect(() => {
-    getAuthConfig().then(setConfig);
+    // Without the config the form still works, just without the guest hint and captcha.
+    getAuthConfig().then(setConfig, () => setConfig(null));
   }, []);
 
   const siteKey = config?.turnstileSiteKey;
@@ -58,18 +63,22 @@ export const LoginForm = ({ onLogin }: LoginFormProps) => {
     if (!siteKey) {
       return;
     }
-    loadTurnstile().then((turnstile) => {
-      if (captchaRef.current && !widgetRef.current) {
-        const id = turnstile.render(captchaRef.current, {
-          sitekey: siteKey,
-          action: "login",
-          theme: "light",
-          callback: setToken,
-          "expired-callback": () => setToken(""),
-        });
-        widgetRef.current = { turnstile, id };
-      }
-    });
+    loadTurnstile()
+      .then((turnstile) => {
+        if (captchaRef.current && !widgetRef.current) {
+          const id = turnstile.render(captchaRef.current, {
+            sitekey: siteKey,
+            action: "login",
+            theme: "light",
+            callback: setToken,
+            "expired-callback": () => setToken(""),
+          });
+          widgetRef.current = { turnstile, id };
+        }
+      })
+      .catch(() =>
+        setError("The captcha could not load. Check your connection or ad blocker, then reload the page.")
+      );
   }, [siteKey]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {

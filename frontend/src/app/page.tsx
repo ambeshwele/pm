@@ -10,7 +10,8 @@ export default function Home() {
   const [username, setUsername] = useState<string | null | undefined>(undefined);
 
   useEffect(() => {
-    getCurrentUser().then(setUsername);
+    // If the server cannot be reached, show the login form; signing in reports the error.
+    getCurrentUser().then(setUsername, () => setUsername(null));
   }, []);
 
   if (username === undefined) {

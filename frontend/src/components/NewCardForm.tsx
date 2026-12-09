@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { MAX_DETAILS, MAX_TITLE } from "@/lib/kanban";
 
 const initialFormState = { title: "", details: "" };
 
@@ -31,6 +32,7 @@ export const NewCardForm = ({ onAdd }: NewCardFormProps) => {
             }
             placeholder="Card title"
             className="w-full rounded-xl border border-[var(--stroke)] bg-white px-3 py-2 text-sm font-medium text-[var(--navy-dark)] outline-none transition focus:border-[var(--primary-blue)]"
+            maxLength={MAX_TITLE}
             required
           />
           <textarea
@@ -40,6 +42,7 @@ export const NewCardForm = ({ onAdd }: NewCardFormProps) => {
             }
             placeholder="Details"
             rows={3}
+            maxLength={MAX_DETAILS}
             className="w-full resize-none rounded-xl border border-[var(--stroke)] bg-white px-3 py-2 text-sm text-[var(--gray-text)] outline-none transition focus:border-[var(--primary-blue)]"
           />
           <div className="flex items-center gap-2">

@@ -105,6 +105,10 @@ export const moveCard = (
   });
 };
 
+// Same limits as the backend (backend/app/models.py).
+export const MAX_TITLE = 200;
+export const MAX_DETAILS = 1000;
+
 export const createId = (prefix: string) => {
   const randomPart = Math.random().toString(36).slice(2, 8);
   const timePart = Date.now().toString(36);

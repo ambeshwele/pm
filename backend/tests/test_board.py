@@ -81,6 +81,16 @@ INVALID_CHANGES = {
     "missing card field": lambda b: b["cards"]["card-1"].pop("details"),
     "empty card title": lambda b: b["cards"]["card-1"].update({"title": ""}),
     "missing columns": lambda b: b.pop("columns"),
+    "empty column title": lambda b: b["columns"][0].update({"title": ""}),
+    "card title too long": lambda b: b["cards"]["card-1"].update({"title": "x" * 201}),
+    "card details too long": lambda b: b["cards"]["card-1"].update({"details": "x" * 1001}),
+    "too many columns": lambda b: b["columns"].extend(
+        {"id": f"col-extra-{i}", "title": "Extra", "cardIds": []} for i in range(6)
+    ),
+    "too many cards": lambda b: [
+        (b["cards"].update({f"c{i}": {"id": f"c{i}", "title": "T", "details": ""}}), b["columns"][0]["cardIds"].append(f"c{i}"))
+        for i in range(93)
+    ],
 }
 
 

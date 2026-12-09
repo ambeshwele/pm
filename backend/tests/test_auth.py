@@ -201,11 +201,11 @@ def test_captcha_fails_closed_without_hostnames(monkeypatch, turnstile_on, clien
 def test_turnstile_off_without_secret():
     from app import auth
 
-    assert auth.passes_turnstile("", None) is True
+    assert auth.passes_turnstile("") is True
 
 
 def test_turnstile_rejects_missing_token(monkeypatch):
     from app import auth
 
     monkeypatch.setenv("TURNSTILE_SECRET_KEY", "secret")
-    assert auth.passes_turnstile("", None) is False
+    assert auth.passes_turnstile("") is False
