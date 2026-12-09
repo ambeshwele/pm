@@ -11,6 +11,13 @@ def database_path(tmp_path, monkeypatch):
     return path
 
 
+@pytest.fixture(autouse=True)
+def isolated_env(monkeypatch):
+    # `uv run --env-file ../.env pytest` loads the real .env; keep its login and captcha settings out of tests.
+    for name in ("APP_USERNAME", "APP_PASSWORD", "TURNSTILE_SITE_KEY", "TURNSTILE_SECRET_KEY", "TURNSTILE_HOSTNAMES"):
+        monkeypatch.delenv(name, raising=False)
+
+
 @pytest.fixture
 def client():
     with TestClient(app) as client:
