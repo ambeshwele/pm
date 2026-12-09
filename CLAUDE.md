@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Guidance for Claude Code in this repo. Read [AGENTS.md](AGENTS.md) first: it holds the business requirements, technical decisions, color scheme and coding standards, and they override anything here. Then read [docs/PLAN.md](docs/PLAN.md) before starting work.
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository. Read [AGENTS.md](AGENTS.md) first: it holds the business requirements, technical decisions, color scheme and coding standards, and they override anything here. Then read [docs/PLAN.md](docs/PLAN.md) before starting work.
 
 ## Current state
 
@@ -11,8 +11,18 @@ Project Management MVP: Kanban board with sign-in and AI chat sidebar. Parts 1-7
 - `scripts/` - Docker start/stop scripts; VPS `vps-setup.sh`, `vps-deploy.sh`, `backup.sh`; see `scripts/AGENTS.md`
 - `docker-compose.yml` - VPS deployment: app on 127.0.0.1:3181 behind the server's nginx; see `docs/DEPLOY.md`
 - `Dockerfile` - Node stage builds the frontend; uv Python 3.13 stage copies `frontend/out` to `static/`, runs uvicorn on container port 8000, mapped to host port 8080 by `scripts/start.sh`
-- `docs/PLAN.md` - 10-part roadmap with checklists; tick items off as they are done
-- `README.md` - describes the planned design (Docker, FastAPI routes, SQLite schema, auth, chat). Treat it as the target design, not as what exists
+- `docs/PLAN.md` - 11-part roadmap with checklists; tick items off as they are done
+- `docs/DATABASE.md` - SQLite schema and board validation rules; `docs/schema.json` - board JSON schema
+- `README.md` - user-facing docs of the built app (quick start, API reference, testing, config)
+
+## Running the app
+
+```bash
+./scripts/start.sh   # build image `pm`, run container on http://localhost:8080 with .env and volume pm-data
+./scripts/stop.sh    # remove container, keep pm-data
+```
+
+Rerun `start.sh` after any frontend or backend change: the container holds a build, not live code. `npm run dev` needs this container running for `/api`.
 
 ## Workflow rules
 
@@ -56,8 +66,16 @@ Test hooks: `data-testid="column-<columnId>"` and `data-testid="card-<cardId>"`;
 
 ## Backend
 
-Run `uv sync` / `uv run pytest` in `backend/` (see `backend/AGENTS.md`). Use host port 8080 for the app: ports 8000 and 3000 are taken by unrelated local apps (so e2e must not reuse a dev server on 3000). Never run e2e tests, screenshot scripts or board resets against 8080: it holds the user's real board. Use the pm-test container on 8081.
+```bash
+cd backend
+uv sync
+uv run pytest                                   # Claude mocked; live AI tests skipped
+uv run --env-file ../.env pytest                # also run live Claude tests
+uv run pytest tests/test_board.py::test_name    # single test
+```
+
+See `backend/AGENTS.md` for module layout and routes. Use host port 8080 for the app: ports 8000 and 3000 are taken by unrelated local apps (so e2e must not reuse a dev server on 3000). Never run e2e tests, screenshot scripts or board resets against 8080: it holds the user's real board. Use the pm-test container on 8081, and never set `PLAYWRIGHT_BASE_URL` to 8080 (e2e resets the board on whatever server it targets).
 
 ## Backend design
 
-FastAPI in `backend/` managed with `uv`, serving `/api/*` routes plus the static Next.js export at `/`; SQLite created on startup if missing; single-user login from `APP_USERNAME`/`APP_PASSWORD` (default `user`/`password`) with a multi-user-ready schema; one board per user; Claude via Anthropic Python SDK, model `claude-opus-5-5` with `output_config={"effort": "medium"}` and structured outputs returning a reply plus optional board update. All packaged in one Docker container. `ANTHROPIC_API_KEY` lives in root `.env`.
+FastAPI in `backend/` managed with `uv`, serving `/api/*` routes plus the static Next.js export at `/`; SQLite created on startup if missing; owner login from `APP_USERNAME`/`APP_PASSWORD` (default `user`/`password`) plus guest login (`guest`/`guest`) that creates a fresh `guest-<hex>` user per sign-in (purged after 7 days, chat capped), optional Turnstile captcha; one board per user; Claude via Anthropic Python SDK, model `claude-opus-5-5` with `output_config={"effort": "medium"}` and structured outputs returning a reply plus optional board update. Chat flow: frontend keeps the history and sends it with each message; backend gets an `AIBoard` (cards as a list, since structured outputs cannot express dict-keyed objects), converts it to `BoardData`, validates and saves it, and returns it, or `null` if unchanged/invalid. All packaged in one Docker container. `ANTHROPIC_API_KEY` lives in root `.env`.
