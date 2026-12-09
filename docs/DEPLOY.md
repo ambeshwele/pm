@@ -15,7 +15,7 @@ Browser --HTTPS--> Cloudflare (DNS for a4gtm.com) --> nginx on the VPS (pm.a4gtm
 
 - The repo lives at `/var/www/pm`. `docker-compose.yml` runs the app container, built on the server from the repo, bound to `127.0.0.1:3181` only (the next free port on the VPS; 3011-3171 are taken). Nothing new is exposed to the internet.
 - The VPS's existing **nginx** serves `pm.a4gtm.com` and proxies to the container. **certbot** issues and renews the certificate. Both are already installed and used by the other sites.
-- `scripts/vps-deploy.sh` (cron, every 5 minutes) deploys new commits on `origin/main`. It builds the new image while the old one keeps serving, checks `/api/health`, and rolls back to the previous commit if the build fails or the app does not answer. A failed commit is not retried until a new one is pushed.
+- `scripts/vps-deploy.sh` (cron, every 5 minutes) deploys new commits on `origin/main`. It builds the new image while the old one keeps serving, checks `/api/health`, and rolls back to the previous commit if the build fails or the new release does not start or answer. A failed commit is not retried until a new one is pushed.
 - `scripts/backup.sh` (cron, daily 03:30) saves the database to `/var/www/pm/backups/` and keeps the newest 14.
 - Sign-in uses your own `APP_USERNAME` / `APP_PASSWORD` from `.env`, and the session cookie is HTTPS-only.
 

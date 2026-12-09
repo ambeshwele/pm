@@ -59,16 +59,16 @@ if ! docker compose build --quiet; then
   restore_previous
   exit 1
 fi
-docker compose up -d --remove-orphans
-
-# Confirm the new release answers before calling it done.
-if healthy; then
+# Confirm the new release starts and answers before calling it done. A failed `up` is
+# handled like a failed health check: under set -e it would otherwise exit here with the
+# code already at the new commit, and later runs would see nothing new to deploy.
+if docker compose up -d --remove-orphans && healthy; then
   rm -f .failed-commit
   echo "Deployed $(git rev-parse --short HEAD) on 127.0.0.1:$PORT"
   exit 0
 fi
 
-echo "ERROR: app did not answer on 127.0.0.1:$PORT after deploy; rolling back to $LOCAL." >&2
+echo "ERROR: new release did not start or answer on 127.0.0.1:$PORT; rolling back to $LOCAL." >&2
 docker compose logs --tail 30 app || true
 restore_previous
 docker compose up -d --build
