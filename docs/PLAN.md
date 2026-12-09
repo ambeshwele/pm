@@ -248,6 +248,9 @@ Code review fixes:
 - [x] Frontend handles failed board loads and saves (401 back to login, message, reload) and sends saves in order; captcha script and network errors on the sign-in page are shown
 - [x] Deploy script rolls back when `docker compose up` fails; image has a health check
 - [x] Turnstile check no longer sends a client-supplied IP
+- [x] nginx limits `/api/auth/login` per real client IP (Cloudflare `real_ip`, 10 a minute, burst 5, 429); the sign-in form explains it
+- [x] Container runs as non-root uid 10001; existing data volumes chowned once
+- [x] Backups stay on the same server (`/var/www/pm/backups`, dated filenames, newest 14), by owner decision
 
 Tests:
 - [x] pytest, Vitest and Playwright suites pass; each fix has a test that fails without it (deploy rollback rehearsed with a fake `docker`)

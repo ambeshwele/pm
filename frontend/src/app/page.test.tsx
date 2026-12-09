@@ -81,6 +81,13 @@ describe("Home", () => {
     expect(reset).toHaveBeenCalledWith("widget-1");
   });
 
+  it("explains when sign-in attempts are rate limited", async () => {
+    mockFetch((url) => (url === "/api/auth/login" ? json(429, {}) : json(401, {})));
+    render(<Home />);
+    await signIn("user", "password");
+    expect(await screen.findByRole("alert")).toHaveTextContent(/too many sign-in attempts/i);
+  });
+
   it("logs out back to the login form", async () => {
     const { fetchMock } = mockBackend();
     render(<Home />);

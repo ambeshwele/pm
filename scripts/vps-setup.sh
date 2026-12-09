@@ -49,21 +49,59 @@ mkdir -p backups && chmod 700 backups
 ./scripts/vps-deploy.sh --force
 
 # --- nginx site ----------------------------------------------------------------------
-proxy_block() {
-  cat <<EOF
-    client_max_body_size 1m;
+LIMIT_CONF="/etc/nginx/conf.d/$APP_NAME-login-limit.conf"
+REALIP_CONF="/etc/nginx/snippets/$APP_NAME-cloudflare-realip.conf"
 
-    location / {
+# Login rate limit per client IP: 10 a minute with a burst of 5, then 429.
+write_limit_zone() {
+  echo "limit_req_zone \$binary_remote_addr zone=${APP_NAME}login:10m rate=10r/m;" > "$LIMIT_CONF"
+}
+
+# The domain is proxied by Cloudflare, so the client IP comes from CF-Connecting-IP, trusted
+# only from Cloudflare's own ranges. Keeps the previous file if the ranges cannot be fetched.
+write_realip() {
+  local v4 v6 tmp
+  v4="$(curl -fsS --max-time 10 https://www.cloudflare.com/ips-v4)" || v4=""
+  v6="$(curl -fsS --max-time 10 https://www.cloudflare.com/ips-v6)" || v6=""
+  if [[ -z "$v4" || -z "$v6" ]]; then
+    [[ -f "$REALIP_CONF" ]] && return 0
+    echo "Could not fetch Cloudflare IP ranges and $REALIP_CONF does not exist." >&2; exit 1
+  fi
+  tmp="$(mktemp)"
+  {
+    echo "# Cloudflare ranges, written by $APP_DIR/scripts/vps-setup.sh $(date -u +%F)"
+    printf '%s\n' $v4 $v6 | sed 's/^/set_real_ip_from /; s/$/;/'
+    echo "real_ip_header CF-Connecting-IP;"
+  } > "$tmp"
+  install -m 644 "$tmp" "$REALIP_CONF"; rm -f "$tmp"
+}
+
+proxy_lines() {
+  cat <<EOF
         proxy_pass http://127.0.0.1:$PORT;
         proxy_http_version 1.1;
         proxy_set_header Host \$host;
         proxy_set_header X-Forwarded-For \$remote_addr;
         proxy_set_header X-Real-IP \$remote_addr;
         proxy_set_header X-Forwarded-Proto \$scheme;
-        # AI chat replies can take a while.
-        proxy_read_timeout 120s;
-    }
 EOF
+}
+
+proxy_block() {
+  echo "    include $REALIP_CONF;"
+  echo "    client_max_body_size 1m;"
+  echo
+  echo "    location = /api/auth/login {"
+  echo "        limit_req zone=${APP_NAME}login burst=5 nodelay;"
+  echo "        limit_req_status 429;"
+  proxy_lines
+  echo "    }"
+  echo
+  echo "    location / {"
+  proxy_lines
+  echo "        # AI chat replies can take a while."
+  echo "        proxy_read_timeout 120s;"
+  echo "    }"
 }
 
 # Answers on every server block so setup can tell the domain reaches THIS site,
@@ -122,18 +160,27 @@ write_vhost() {
     } > "$tmp"
   fi
 
-  # Never leave the shared nginx broken: keep the old site and restore it if the test fails.
-  local backup=""
-  [[ -f "$VHOST" ]] && { backup="$(mktemp)"; cp "$VHOST" "$backup"; }
+  # Never leave the shared nginx broken: keep the old files and restore them if the test fails.
+  local saved f
+  saved="$(mktemp -d)"
+  for f in "$VHOST" "$LIMIT_CONF" "$REALIP_CONF"; do
+    [[ -f "$f" ]] && cp "$f" "$saved/$(basename "$f")"
+  done
+  write_limit_zone
+  write_realip
   install -m 644 "$tmp" "$VHOST"; rm -f "$tmp"
   ln -sf "$VHOST" "/etc/nginx/sites-enabled/$APP_NAME"
   if ! nginx -t 2>/tmp/pm-nginx-test.log; then
     cat /tmp/pm-nginx-test.log >&2
-    if [[ -n "$backup" ]]; then cp "$backup" "$VHOST"; else rm -f "$VHOST" "/etc/nginx/sites-enabled/$APP_NAME"; fi
+    for f in "$VHOST" "$LIMIT_CONF" "$REALIP_CONF"; do
+      if [[ -f "$saved/$(basename "$f")" ]]; then cp "$saved/$(basename "$f")" "$f"; else rm -f "$f"; fi
+    done
+    [[ -f "$VHOST" ]] || rm -f "/etc/nginx/sites-enabled/$APP_NAME"
+    rm -rf "$saved"
     echo "nginx config test failed; previous config restored, nginx not reloaded" >&2
     exit 1
   fi
-  [[ -n "$backup" ]] && rm -f "$backup"
+  rm -rf "$saved"
   systemctl reload nginx
 }
 

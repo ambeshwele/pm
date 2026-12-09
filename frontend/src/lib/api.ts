@@ -43,9 +43,12 @@ export const login = async (
   if (response.ok) {
     return (await response.json()).username;
   }
-  throw new Error(
-    response.status === 400 ? "Captcha check failed. Please try again." : "Invalid username or password."
-  );
+  const messages: Record<number, string> = {
+    400: "Captcha check failed. Please try again.",
+    // nginx limits sign-in attempts per client on the server.
+    429: "Too many sign-in attempts. Wait a minute and try again.",
+  };
+  throw new Error(messages[response.status] ?? "Invalid username or password.");
 };
 
 export const logout = async () => {

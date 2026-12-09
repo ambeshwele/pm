@@ -127,7 +127,7 @@ Fix: record the guest chat only after a successful AI call (or delete the row on
 
 #### L3. No login attempt limit when Turnstile is off
 
-**Status: not fixed (needs a decision).** Production has Turnstile on. An app-level limit needs a trustworthy client IP, which the app does not have behind Cloudflare without nginx `real_ip` configuration; a per-account lockout instead would let anyone lock the owner out. The right fix is nginx `real_ip` (Cloudflare ranges) plus `limit_req` on `/api/auth/login`, which changes the shared VPS nginx and needs explicit approval.
+**Status: fixed (approved change to the shared VPS nginx).** `scripts/vps-setup.sh` writes a pm-only Cloudflare `real_ip` snippet (trusts `CF-Connecting-IP` only from Cloudflare ranges) and a `pmlogin` zone; `location = /api/auth/login` allows 10 a minute per client IP with a burst of 5, then 429. The sign-in form shows "Too many sign-in attempts..." (test: "explains when sign-in attempts are rate limited"). No app-level per-account lockout, so nobody can lock the owner out.
 
 `backend/app/auth.py:97-113`. Without Turnstile keys (local runs, or if the keys are removed in production) there is no throttling of password guesses for the owner account. Production has Turnstile configured, so this is hardening only. nginx `limit_req` on `/api/auth/login` would cover it without app code.
 
@@ -151,13 +151,13 @@ Fix: record the guest chat only after a successful AI call (or delete the row on
 
 #### L7. Container runs as root and has no health check
 
-**Status: partly fixed.** The image now has a `HEALTHCHECK` on `/api/health`. Running as a non-root user is not done: the files in the existing `pm-data` volume on the server are owned by root, so the switch needs a one-time `chown` on the server, to be done together with that change.
+**Status: fixed.** The image has a `HEALTHCHECK` on `/api/health` and runs as uid 10001 (`app`); uvicorn starts from the venv directly, so nothing outside `data/` is written. Existing volumes (server and local) were chowned to 10001 before the change went live; new volumes take the ownership from the image. Restore steps in `docs/DEPLOY.md` include the chown. Checked: the new image fails on a root-owned volume ("attempt to write a readonly database") and works after the chown; backups via `docker compose exec` work as the new user.
 
 `Dockerfile`. The app runs as root inside the container. A `USER` with ownership of `/app/data` is cheap hardening. A Compose `healthcheck` on `/api/health` would also let `docker compose ps` show unhealthy containers; the deploy script already checks health itself, so this is optional.
 
 #### L8. Backups stay on the same server
 
-**Status: not fixed (needs a decision).** `docs/DEPLOY.md` documents a manual `scp` of the backups. Automating it needs an off-site destination (another machine, object storage) to be chosen.
+**Status: accepted for now (owner decision).** Backups stay on the same server in `/var/www/pm/backups`, dated `app-YYYYMMDD-HHMMSS.db`, daily, newest 14 kept. The risk of losing the server and its backups together is accepted; `docs/DEPLOY.md` documents a manual `scp` to keep a copy elsewhere.
 
 `scripts/backup.sh`. Daily backups are written to `/var/www/pm/backups` on the VPS itself, so a lost disk or server loses the database and its backups together. Copying them off the server (even a weekly `rsync`/`scp` from another machine) would close that gap.
 
