@@ -1,7 +1,8 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { KanbanBoard } from "@/components/KanbanBoard";
-import { mockBackend } from "@/test/fetch";
+import { json, mockBackend, mockFetch } from "@/test/fetch";
+import { initialData } from "@/test/initialData";
 
 let savedBoards: ReturnType<typeof mockBackend>["savedBoards"];
 
@@ -141,5 +142,66 @@ describe("KanbanBoard", () => {
     await userEvent.clear(within(card).getByLabelText("Card title"));
     await userEvent.click(within(card).getByRole("button", { name: /save/i }));
     expect(savedBoards()).toHaveLength(0);
+  });
+});
+
+describe("KanbanBoard errors", () => {
+  const renameFirstColumn = async (name: string) => {
+    const input = within((await screen.findAllByTestId(/^column-/))[0]).getByLabelText("Column title");
+    await userEvent.clear(input);
+    await userEvent.type(input, `${name}{Enter}`);
+  };
+
+  it("returns to the login form when the board load is not signed in", async () => {
+    mockFetch(() => json(401, { detail: "Not signed in" }));
+    const onLogout = vi.fn();
+    render(<KanbanBoard onLogout={onLogout} />);
+    await vi.waitFor(() => expect(onLogout).toHaveBeenCalled());
+  });
+
+  it("shows an error when the board cannot be loaded", async () => {
+    mockFetch(() => new Response("Internal Server Error", { status: 500 }));
+    render(<KanbanBoard onLogout={() => {}} />);
+    expect(await screen.findByText(/could not load the board/i)).toBeInTheDocument();
+  });
+
+  it("shows an error and reloads the stored board when a save fails", async () => {
+    mockFetch((url, init) =>
+      init?.method === "PUT" ? json(422, { detail: "invalid" }) : json(200, initialData)
+    );
+    render(<KanbanBoard onLogout={() => {}} />);
+    await renameFirstColumn("Lost");
+    expect(await screen.findByRole("alert")).toHaveTextContent(/could not be saved/i);
+    expect(within(screen.getAllByTestId(/^column-/)[0]).getByLabelText("Column title")).toHaveValue(
+      initialData.columns[0].title
+    );
+  });
+
+  it("returns to the login form when a save is not signed in", async () => {
+    mockFetch((url, init) =>
+      init?.method === "PUT" ? json(401, { detail: "Not signed in" }) : json(200, initialData)
+    );
+    const onLogout = vi.fn();
+    render(<KanbanBoard onLogout={onLogout} />);
+    await renameFirstColumn("Lost");
+    await vi.waitFor(() => expect(onLogout).toHaveBeenCalled());
+  });
+
+  it("sends saves one at a time, in order", async () => {
+    const releases: (() => void)[] = [];
+    const sent: string[] = [];
+    mockFetch((url, init) => {
+      if (init?.method !== "PUT") {
+        return json(200, initialData);
+      }
+      sent.push(JSON.parse(init.body as string).columns[0].title);
+      return new Promise((resolve) => releases.push(() => resolve(json(200, {}))));
+    });
+    render(<KanbanBoard onLogout={() => {}} />);
+    await renameFirstColumn("First");
+    await renameFirstColumn("Second");
+    await vi.waitFor(() => expect(sent).toEqual(["First"]));
+    releases[0]();
+    await vi.waitFor(() => expect(sent).toEqual(["First", "Second"]));
   });
 });

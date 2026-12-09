@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   DndContext,
   DragOverlay,
@@ -14,7 +14,7 @@ import {
 import { ChatSidebar } from "@/components/ChatSidebar";
 import { KanbanColumn } from "@/components/KanbanColumn";
 import { KanbanCardPreview } from "@/components/KanbanCardPreview";
-import { getBoard, saveBoard } from "@/lib/api";
+import { getBoard, saveBoard, SignedOutError } from "@/lib/api";
 import { createId, moveCard, type BoardData } from "@/lib/kanban";
 
 type KanbanBoardProps = {
@@ -25,6 +25,8 @@ export const KanbanBoard = ({ onLogout }: KanbanBoardProps) => {
   const [board, setBoard] = useState<BoardData | null>(null);
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const saves = useRef(Promise.resolve());
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -32,19 +34,44 @@ export const KanbanBoard = ({ onLogout }: KanbanBoardProps) => {
     })
   );
 
+  // A 401 means the session ended: go back to the login form.
+  const showError = (message: string) => (err: unknown) => {
+    if (err instanceof SignedOutError) {
+      onLogout();
+    } else {
+      setError(message);
+    }
+  };
+
   useEffect(() => {
-    getBoard().then(setBoard);
+    getBoard()
+      .then(setBoard)
+      .catch(showError("Could not load the board. Please reload the page."));
+    // Load once on mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   if (!board) {
     return (
-      <p className="p-12 text-sm font-semibold text-[var(--gray-text)]">Loading board...</p>
+      <p className="p-12 text-sm font-semibold text-[var(--gray-text)]">
+        {error ?? "Loading board..."}
+      </p>
     );
   }
 
   const update = (next: BoardData) => {
     setBoard(next);
-    saveBoard(next);
+    setError(null);
+    // One save at a time, in order, so an older board never overwrites a newer one.
+    // On failure, show the stored board again so the screen matches what is saved.
+    saves.current = saves.current
+      .then(() => saveBoard(next))
+      .catch((err) => {
+        showError("Your last change could not be saved, so the board was reloaded.")(err);
+        if (!(err instanceof SignedOutError)) {
+          return getBoard().then(setBoard).catch(showError("Could not reload the board. Please reload the page."));
+        }
+      });
   };
 
   const handleDragStart = (event: DragStartEvent) => {
@@ -169,6 +196,11 @@ export const KanbanBoard = ({ onLogout }: KanbanBoardProps) => {
                 </div>
               ))}
             </div>
+            {error ? (
+              <p role="alert" className="text-sm font-semibold text-red-600">
+                {error}
+              </p>
+            ) : null}
           </header>
 
           <DndContext

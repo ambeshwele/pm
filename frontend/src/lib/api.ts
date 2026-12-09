@@ -48,17 +48,31 @@ export const logout = async () => {
   await postJson("/api/auth/logout");
 };
 
+// The session ended (expired, or its account was removed): the user must sign in again.
+export class SignedOutError extends Error {}
+
+const checkBoardResponse = (response: Response, action: string) => {
+  if (response.status === 401) {
+    throw new SignedOutError();
+  }
+  if (!response.ok) {
+    throw new Error(`${action} failed with status ${response.status}`);
+  }
+};
+
 export const getBoard = async (): Promise<BoardData> => {
   const response = await fetch("/api/board");
+  checkBoardResponse(response, "Loading the board");
   return response.json();
 };
 
 export const saveBoard = async (board: BoardData) => {
-  await fetch("/api/board", {
+  const response = await fetch("/api/board", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(board),
   });
+  checkBoardResponse(response, "Saving the board");
 };
 
 // Guest accounts have a limited number of AI messages.

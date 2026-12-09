@@ -18,7 +18,7 @@ npm run test:all
 
 - `src/app/layout.tsx` - root layout; loads Space Grotesk (`--font-display`) and Manrope (`--font-body`) via `next/font/google`
 - `src/app/page.tsx` - client component: checks `/api/auth/me`, renders nothing while checking, `LoginForm` when signed out, `KanbanBoard` when signed in
-- `src/lib/api.ts` - fetch helpers: `getCurrentUser`, `getAuthConfig`, `login` (returns the username, throws with the message to show), `logout`, `getBoard`, `saveBoard`, `sendChat` (throws on non-2xx; `ChatLimitError` with the server's message on 429); `ChatMessage` type
+- `src/lib/api.ts` - fetch helpers: `getCurrentUser`, `getAuthConfig`, `login` (returns the username, throws with the message to show), `logout`, `getBoard`, `saveBoard` (both throw `SignedOutError` on 401 and `Error` on other non-2xx), `sendChat` (throws on non-2xx; `ChatLimitError` with the server's message on 429); `ChatMessage` type
 - `src/components/LoginForm.tsx` - username/password form with guest-login hint and fill button, Cloudflare Turnstile widget (explicit render, reset after a failed try) when the config has a site key, error text on failed login
 - `src/app/globals.css` - Tailwind import and color/surface CSS variables
 - `src/lib/kanban.ts` - data types, seed data and pure board logic
@@ -50,7 +50,8 @@ type BoardData = { columns: Column[]; cards: Record<string, Card> };
 ## Behavior (`KanbanBoard`)
 
 - `useState<BoardData | null>`, loaded from the API on mount; shows "Loading board..." until then.
-- Each handler builds the next board and calls `update(next)`, which sets state and saves it.
+- Each handler builds the next board and calls `update(next)`, which sets state and queues the save; saves run one at a time, in order.
+- Errors: a 401 on load or save calls `onLogout` (back to the login form); a failed load shows a message instead of the board; a failed save shows an alert in the header and reloads the stored board.
 - `DndContext` with `PointerSensor` (6px activation distance) and `closestCorners`; `DragOverlay` shows `KanbanCardPreview`.
 - Handlers: drag end -> `moveCard`; rename column; add card (empty details become "No details yet."); edit card; delete card.
 - Header shows column titles as pills, an "AI chat" toggle and a Log out button (`onLogout` prop).
@@ -81,7 +82,7 @@ Colors come from CSS variables in `globals.css` and are used as Tailwind arbitra
 ## Existing tests
 
 - `src/lib/kanban.test.ts` - `moveCard` reorder, cross-column move, drop on column, empty column, unknown ids, drop on self; `createId`
-- `src/components/KanbanBoard.test.tsx` (API mocked) - loads board, loading state, rename on blur / Enter / unchanged, add and remove, empty title ignored, cancel add, edit, cancel edit, empty edit title; asserts the saved board each time
+- `src/components/KanbanBoard.test.tsx` (API mocked) - loads board, loading state, rename on blur / Enter / unchanged, add and remove, empty title ignored, cancel add, edit, cancel edit, empty edit title; asserts the saved board each time; load and save errors (401 -> `onLogout`, 500 message, failed save alert and reload, saves sent in order)
 - `src/components/ChatSidebar.test.tsx` (API mocked) - open/close, sends history, renders replies, board replaced (not re-saved), error keeps the message, Send disabled while waiting, empty message ignored
 - `src/app/page.test.tsx` - auth flow with `fetch` stubbed: signed out, already signed in, valid and invalid login, logout
 - `tests/kanban.spec.ts` - resets the board, then: loads board; add, edit, rename, remove and drag each survive a reload
