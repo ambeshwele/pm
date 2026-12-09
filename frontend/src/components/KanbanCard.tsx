@@ -95,16 +95,17 @@ export const KanbanCard = ({ card, onEdit, onDelete }: KanbanCardProps) => {
           </div>
         </form>
       ) : (
-        <div className="flex items-start justify-between gap-3">
-          <div>
+        <div>
+          {/* Text gets the full card width; the buttons sit in a row below it. */}
+          <div className="[overflow-wrap:anywhere]">
             <h4 className="font-display text-base font-semibold text-[var(--navy-dark)]">
               {card.title}
             </h4>
-            <p className="mt-2 text-sm leading-6 text-[var(--gray-text)]">
-              {card.details}
-            </p>
+            {card.details && (
+              <p className="mt-2 text-sm leading-6 text-[var(--gray-text)]">{card.details}</p>
+            )}
           </div>
-          <div className="flex flex-col items-end">
+          <div className="-mx-2 -mb-2 mt-2 flex justify-end">
             <button
               type="button"
               onClick={startEditing}

@@ -8,15 +8,9 @@ type KanbanCardPreviewProps = {
 
 export const KanbanCardPreview = ({ card }: KanbanCardPreviewProps) => (
   <article className={clsx(cardSurface, "cursor-grabbing")}>
-    <div className="flex items-start justify-between gap-3">
-      <div>
-        <h4 className="font-display text-base font-semibold text-[var(--navy-dark)]">
-          {card.title}
-        </h4>
-        <p className="mt-2 text-sm leading-6 text-[var(--gray-text)]">
-          {card.details}
-        </p>
-      </div>
+    <div className="[overflow-wrap:anywhere]">
+      <h4 className="font-display text-base font-semibold text-[var(--navy-dark)]">{card.title}</h4>
+      {card.details && <p className="mt-2 text-sm leading-6 text-[var(--gray-text)]">{card.details}</p>}
     </div>
   </article>
 );
