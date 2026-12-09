@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { dragCardToColumn, openFreshBoard } from "./helpers";
+import { defaultBoard, dragCardToColumn, openFreshBoard } from "./helpers";
 
 test.beforeEach(async ({ page }) => {
   await openFreshBoard(page);
@@ -62,4 +62,30 @@ test("moves a card between columns and keeps it after reload", async ({ page }) 
   await page.reload();
   await expect(page.getByTestId("column-col-review").getByTestId("card-card-1")).toBeVisible();
   await expect(page.getByTestId("column-col-backlog").getByTestId("card-card-1")).toHaveCount(0);
+});
+
+test("drops a card in the middle of an empty column", async ({ page }) => {
+  const board = structuredClone(defaultBoard);
+  const discovery = board.columns.find((column: { id: string }) => column.id === "col-discovery");
+  board.columns[0].cardIds.push(...discovery.cardIds);
+  discovery.cardIds = [];
+  await openFreshBoard(page, board);
+
+  await dragCardToColumn(page, "card-1", "col-discovery", { middle: true });
+  await expect(page.getByTestId("column-col-discovery").getByTestId("card-card-1")).toBeVisible();
+});
+
+test("keeps Add a card in view when a column has many cards", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const board = structuredClone(defaultBoard);
+  for (let i = 0; i < 20; i++) {
+    const id = `card-many-${i}`;
+    board.cards[id] = { id, title: `Card ${i}`, details: "Details" };
+    board.columns[0].cardIds.push(id);
+  }
+  await openFreshBoard(page, board);
+
+  const addButton = page.getByTestId("column-col-backlog").getByRole("button", { name: /add a card/i });
+  await expect(addButton).toBeInViewport();
+  await expect(page.getByTestId("card-card-many-19")).not.toBeInViewport();
 });

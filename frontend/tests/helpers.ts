@@ -19,15 +19,21 @@ export const signInToBoard = async (page: Page) => {
 };
 
 // Signs in through the API, resets the stored board to the default, and opens it.
-export const openFreshBoard = async (page: Page) => {
+export const openFreshBoard = async (page: Page, board = defaultBoard) => {
   await page.request.post("/api/auth/login", { data: { username: "user", password: "password" } });
-  const response = await page.request.put("/api/board", { data: defaultBoard });
+  const response = await page.request.put("/api/board", { data: board });
   expect(response.ok()).toBe(true);
   await page.goto("/");
   await expect(page.locator('[data-testid^="column-"]')).toHaveCount(5);
 };
 
-export const dragCardToColumn = async (page: Page, cardId: string, columnId: string) => {
+// Drops 120px below the column top, or in the middle of the column with `middle`.
+export const dragCardToColumn = async (
+  page: Page,
+  cardId: string,
+  columnId: string,
+  { middle = false } = {}
+) => {
   const cardBox = await page.getByTestId(`card-${cardId}`).boundingBox();
   const columnBox = await page.getByTestId(`column-${columnId}`).boundingBox();
   if (!cardBox || !columnBox) {
@@ -35,6 +41,7 @@ export const dragCardToColumn = async (page: Page, cardId: string, columnId: str
   }
   await page.mouse.move(cardBox.x + cardBox.width / 2, cardBox.y + cardBox.height / 2);
   await page.mouse.down();
-  await page.mouse.move(columnBox.x + columnBox.width / 2, columnBox.y + 120, { steps: 12 });
+  const y = middle ? columnBox.y + columnBox.height / 2 : columnBox.y + 120;
+  await page.mouse.move(columnBox.x + columnBox.width / 2, y, { steps: 12 });
   await page.mouse.up();
 };

@@ -119,3 +119,9 @@ export const createId = (prefix: string) => {
 export const COLUMN_COLORS = ["#ecad0a", "#209dd7", "#753991", "#2a9d8f", "#e76f51"];
 
 export const columnColor = (index: number) => COLUMN_COLORS[index % COLUMN_COLORS.length];
+
+// Cards show the start of their details; the edit form shows all of it.
+export const PREVIEW_LENGTH = 50;
+
+export const previewDetails = (details: string) =>
+  details.length > PREVIEW_LENGTH ? `${details.slice(0, PREVIEW_LENGTH).trimEnd()}…` : details;

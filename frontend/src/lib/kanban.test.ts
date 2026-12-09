@@ -1,4 +1,4 @@
-import { COLUMN_COLORS, columnColor, createId, moveCard, type Column } from "@/lib/kanban";
+import { COLUMN_COLORS, PREVIEW_LENGTH, columnColor, previewDetails, createId, moveCard, type Column } from "@/lib/kanban";
 
 describe("moveCard", () => {
   const baseColumns: Column[] = [
@@ -59,5 +59,16 @@ describe("columnColor", () => {
     expect(columnColor(0)).toBe(COLUMN_COLORS[0]);
     expect(columnColor(1)).not.toBe(columnColor(0));
     expect(columnColor(COLUMN_COLORS.length)).toBe(COLUMN_COLORS[0]);
+  });
+});
+
+describe("previewDetails", () => {
+  it("keeps short details", () => {
+    expect(previewDetails("Short")).toBe("Short");
+    expect(previewDetails("x".repeat(PREVIEW_LENGTH))).toBe("x".repeat(PREVIEW_LENGTH));
+  });
+
+  it("cuts long details to the first 50 characters", () => {
+    expect(previewDetails("y".repeat(PREVIEW_LENGTH + 1))).toBe(`${"y".repeat(PREVIEW_LENGTH)}…`);
   });
 });

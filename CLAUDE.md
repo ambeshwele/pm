@@ -50,7 +50,7 @@ Structure:
 
 - `src/app/page.tsx` checks the session and renders `LoginForm` or `KanbanBoard`; `src/lib/api.ts` holds fetch helpers; `layout.tsx` loads fonts (Space Grotesk display, Manrope body)
 - `src/lib/kanban.ts` - types `Card`, `Column`, `BoardData`; pure `moveCard(columns, activeId, overId)`; `createId(prefix)`
-- `src/components/KanbanBoard.tsx` - loads the board from the API, owns board state, `DndContext` with `closestCorners`; every handler saves the whole board
+- `src/components/KanbanBoard.tsx` - loads the board from the API, owns board state, `DndContext` with `pointerWithin` (falls back to `closestCorners`), so drops land on what is under the pointer, including empty columns; every handler saves the whole board
 - `KanbanColumn.tsx` - droppable column, title input that saves on blur / Enter, `SortableContext` of cards, `NewCardForm`
 - `KanbanCard.tsx` - sortable card with Edit (inline form) and Remove
 - `KanbanCardPreview.tsx` - drag overlay; `NewCardForm.tsx` - collapsible add-card form

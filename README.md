@@ -31,8 +31,8 @@ A single-board Kanban web app with a built-in AI assistant. Sign in, organise ca
 - **Sign-in**: a login screen guards the board. The session is kept in a signed, HTTP-only cookie, so you stay signed in across page reloads.
 - **Guest login**: anyone can try it with `guest` / `guest` (shown on the sign-in page). Each guest sign-in gets its own fresh sample board, deleted after 7 days, and up to 10 AI messages (200 a day across all guests).
 - **Captcha**: with Cloudflare Turnstile keys set, sign-in asks for a Turnstile check to keep bots out.
-- **Kanban board**: five fixed columns (Backlog, Discovery, In Progress, Review, Done), each with its own accent colour. Each column can be renamed inline. A column is never taller than the screen: its cards scroll inside it, so "Add a card" always stays in view right below the last card.
-- **Cards**: add, edit (title and details), delete, and reorder or move cards between columns by drag and drop. Cards have a border and shadow for depth, a strip in their column's colour, and a hand cursor showing they can be dragged.
+- **Kanban board**: five fixed columns (Backlog, Discovery, In Progress, Review, Done), each with its own accent colour. Each column can be renamed inline. On a desktop screen the board fills the window below the header and each column scrolls its own cards, so "Add a card" always stays in view right below the last card.
+- **Cards**: add, edit (title and details), delete, and reorder or move cards between columns by drag and drop. Cards show the first 50 characters of their details (the full text when you open the card with Edit, or on hover), have a border and shadow for depth, a strip in their column's colour, and a hand cursor showing they can be dragged.
 - **Persistence**: every change is saved immediately to a SQLite database stored in a Docker volume, so the board survives reloads and container restarts.
 - **AI chat sidebar**: talk to Claude about your board. It can answer questions and make several changes in one request ("add three cards for the launch to Backlog and move the analytics card to Review"). Changes appear on the board straight away, without a reload. The board is locked while the AI is answering, so its reply cannot overwrite your edits.
 - **Safe AI changes**: every board the AI returns is validated before it is saved. An invalid change is rejected and the reply tells you it was not applied.
@@ -95,7 +95,7 @@ Stopping removes the container but keeps the `pm-data` volume, so your board is 
 | Add a card | "Add a card" below the last card of a column, fill in a title and optional details, then "Add card" |
 | Edit a card | "Edit" on the card, change the title or details, then "Save" (or "Cancel") |
 | Delete a card | "Remove" on the card |
-| Move a card | Grab it (the cursor turns into a hand) and drag it to another position or column; a long column scrolls while you drag |
+| Move a card | Grab it (the cursor turns into a hand) and drag it to another position or column, including anywhere in an empty column; a long column scrolls while you drag |
 | Chat with the AI | "AI chat" in the header opens the sidebar; type a message and press Enter or "Send" |
 | Sign out | "Log out" in the header |
 

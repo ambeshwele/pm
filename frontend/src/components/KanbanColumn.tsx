@@ -31,9 +31,10 @@ export const KanbanColumn = ({
     <section
       ref={setNodeRef}
       style={{ "--column-accent": accent } as CSSProperties}
-      // Capped to the viewport: the cards scroll inside, so "Add a card" stays in view.
+      // Cards scroll inside the column, so "Add a card" stays in view: on large screens the
+      // column fills the board's height, on small ones it is capped to the screen.
       className={clsx(
-        "flex max-h-[calc(100vh-2rem)] min-h-[520px] flex-col rounded-3xl border border-t-4 border-[var(--stroke)] border-t-[var(--column-accent)] bg-[var(--surface-strong)] p-4 shadow-[var(--shadow)] transition",
+        "flex max-h-[calc(100vh-2rem)] min-h-[320px] flex-col lg:max-h-none lg:min-h-0 rounded-3xl border border-t-4 border-[var(--stroke)] border-t-[var(--column-accent)] bg-[var(--surface-strong)] p-4 shadow-[var(--shadow)] transition",
         isOver && "ring-2 ring-[var(--column-accent)]"
       )}
       data-testid={`column-${column.id}`}

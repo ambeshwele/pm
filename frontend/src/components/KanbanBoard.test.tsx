@@ -232,4 +232,18 @@ describe("KanbanBoard errors", () => {
     await userEvent.click(within(card).getByRole("button", { name: /^edit/i }));
     expect(card).not.toHaveClass("cursor-grab");
   });
+
+  it("shows the start of long details on the card and all of it when editing", async () => {
+    const long = "A long description that goes on well past the fifty character preview.";
+    const column = await renderBoard();
+    const card = within(column).getAllByTestId(/^card-/)[0];
+    await userEvent.click(within(card).getByRole("button", { name: /^edit/i }));
+    await userEvent.clear(within(card).getByLabelText("Card details"));
+    await userEvent.type(within(card).getByLabelText("Card details"), long);
+    await userEvent.click(within(card).getByRole("button", { name: /save/i }));
+    expect(within(card).getByText(`${long.slice(0, 50).trimEnd()}…`)).toBeInTheDocument();
+    expect(within(card).queryByText(long)).not.toBeInTheDocument();
+    await userEvent.click(within(card).getByRole("button", { name: /^edit/i }));
+    expect(within(card).getByLabelText("Card details")).toHaveValue(long);
+  });
 });

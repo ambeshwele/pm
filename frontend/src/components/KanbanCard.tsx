@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import clsx from "clsx";
-import { MAX_DETAILS, MAX_TITLE, type Card } from "@/lib/kanban";
+import { MAX_DETAILS, MAX_TITLE, previewDetails, type Card } from "@/lib/kanban";
 
 // Border with a heavier bottom edge and a column-colored left strip, so cards read as raised.
 export const cardSurface =
@@ -102,7 +102,9 @@ export const KanbanCard = ({ card, onEdit, onDelete }: KanbanCardProps) => {
               {card.title}
             </h4>
             {card.details && (
-              <p className="mt-2 text-sm leading-6 text-[var(--gray-text)]">{card.details}</p>
+              <p className="mt-2 text-sm leading-6 text-[var(--gray-text)]" title={card.details}>
+                {previewDetails(card.details)}
+              </p>
             )}
           </div>
           <div className="-mx-2 -mb-2 mt-2 flex justify-end">
