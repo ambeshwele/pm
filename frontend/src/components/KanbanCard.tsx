@@ -74,9 +74,10 @@ export const KanbanCard = ({ card, onEdit, onDelete }: KanbanCardProps) => {
             value={details}
             onChange={(event) => setDetails(event.target.value)}
             aria-label="Card details"
-            rows={3}
+            rows={6}
             maxLength={MAX_DETAILS}
-            className="w-full resize-none rounded-xl border border-[var(--stroke)] bg-white px-3 py-2 text-sm text-[var(--gray-text)] outline-none transition focus:border-[var(--primary-blue)]"
+            // Grows with the text so the full description is visible, then scrolls.
+            className="field-sizing-content max-h-72 min-h-36 w-full resize-none rounded-xl border border-[var(--stroke)] bg-white px-3 py-2 text-sm leading-6 text-[var(--navy-dark)] outline-none transition focus:border-[var(--primary-blue)]"
           />
           <div className="flex items-center gap-2">
             <button
