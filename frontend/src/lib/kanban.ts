@@ -114,3 +114,8 @@ export const createId = (prefix: string) => {
   const timePart = Date.now().toString(36);
   return `${prefix}-${randomPart}${timePart}`;
 };
+
+// Accent color per column, by position: the brand colors first, then extra ones.
+export const COLUMN_COLORS = ["#ecad0a", "#209dd7", "#753991", "#2a9d8f", "#e76f51"];
+
+export const columnColor = (index: number) => COLUMN_COLORS[index % COLUMN_COLORS.length];

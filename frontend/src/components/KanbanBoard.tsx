@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   DndContext,
   DragOverlay,
@@ -15,7 +15,7 @@ import { ChatSidebar } from "@/components/ChatSidebar";
 import { KanbanColumn } from "@/components/KanbanColumn";
 import { KanbanCardPreview } from "@/components/KanbanCardPreview";
 import { getBoard, saveBoard, SignedOutError } from "@/lib/api";
-import { createId, moveCard, type BoardData } from "@/lib/kanban";
+import { columnColor, createId, moveCard, type BoardData } from "@/lib/kanban";
 
 type KanbanBoardProps = {
   onLogout: () => void;
@@ -140,6 +140,9 @@ export const KanbanBoard = ({ onLogout }: KanbanBoardProps) => {
   };
 
   const activeCard = activeCardId ? board.cards[activeCardId] : null;
+  const activeColumnIndex = board.columns.findIndex((column) =>
+    column.cardIds.includes(activeCardId ?? "")
+  );
 
   return (
     <div className="flex">
@@ -189,12 +192,12 @@ export const KanbanBoard = ({ onLogout }: KanbanBoardProps) => {
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-4">
-              {board.columns.map((column) => (
+              {board.columns.map((column, index) => (
                 <div
                   key={column.id}
                   className="flex items-center gap-2 rounded-full border border-[var(--stroke)] px-4 py-2 text-xs font-semibold uppercase tracking-[0.2em] text-[var(--navy-dark)]"
                 >
-                  <span className="h-2 w-2 rounded-full bg-[var(--accent-yellow)]" />
+                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: columnColor(index) }} />
                   {column.title}
                 </div>
               ))}
@@ -223,10 +226,11 @@ export const KanbanBoard = ({ onLogout }: KanbanBoardProps) => {
               data-testid="board-columns"
               className={`grid gap-6 lg:grid-cols-5 transition ${chatPending ? "opacity-60" : ""}`}
             >
-              {board.columns.map((column) => (
+              {board.columns.map((column, index) => (
                 <KanbanColumn
                   key={column.id}
                   column={column}
+                  accent={columnColor(index)}
                   cards={column.cardIds.map((cardId) => board.cards[cardId])}
                   onRename={handleRenameColumn}
                   onAddCard={handleAddCard}
@@ -237,7 +241,10 @@ export const KanbanBoard = ({ onLogout }: KanbanBoardProps) => {
             </section>
             <DragOverlay>
               {activeCard ? (
-                <div className="w-[260px]">
+                <div
+                  className="w-[260px]"
+                  style={{ "--column-accent": columnColor(activeColumnIndex) } as CSSProperties}
+                >
                   <KanbanCardPreview card={activeCard} />
                 </div>
               ) : null}

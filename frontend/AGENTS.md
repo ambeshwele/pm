@@ -23,8 +23,8 @@ npm run test:all
 - `src/app/globals.css` - Tailwind import and color/surface CSS variables
 - `src/lib/kanban.ts` - data types, seed data and pure board logic
 - `src/components/KanbanBoard.tsx` - owns board state, drag and drop context, all mutation handlers
-- `src/components/KanbanColumn.tsx` - droppable column, `ColumnTitle` input (saves the trimmed title on blur / Enter, puts the old title back when blank; keyed by title so it resets when the board changes elsewhere), sortable card list, add-card form
-- `src/components/KanbanCard.tsx` - sortable card with Edit (inline title/details form, Save / Cancel) and Remove buttons; not draggable while editing
+- `src/components/KanbanColumn.tsx` - droppable column, `ColumnTitle` input (saves the trimmed title on blur / Enter, puts the old title back when blank; keyed by title so it resets when the board changes elsewhere), sortable card list, add-card form; accent color per column (`columnColor(index)` in `lib/kanban.ts`, passed as CSS variable `--column-accent`); height capped to the viewport with the card list scrolling inside, so "Add a card" stays right below the last card and in view
+- `src/components/KanbanCard.tsx` - sortable card with Edit (inline title/details form, Save / Cancel) and Remove buttons; not draggable while editing; `cursor-grab` when draggable; `cardSurface` (border, heavier bottom edge, column-colored left strip) is shared with `KanbanCardPreview`
 - `src/components/KanbanCardPreview.tsx` - card rendered in the drag overlay
 - `src/components/NewCardForm.tsx` - collapsible title/details form
 - `src/components/ChatSidebar.tsx` - AI chat panel (see Chat sidebar below)

@@ -1,4 +1,4 @@
-import { createId, moveCard, type Column } from "@/lib/kanban";
+import { COLUMN_COLORS, columnColor, createId, moveCard, type Column } from "@/lib/kanban";
 
 describe("moveCard", () => {
   const baseColumns: Column[] = [
@@ -51,5 +51,13 @@ describe("createId", () => {
     const b = createId("card");
     expect(a).toMatch(/^card-/);
     expect(a).not.toBe(b);
+  });
+});
+
+describe("columnColor", () => {
+  it("cycles through the column colors", () => {
+    expect(columnColor(0)).toBe(COLUMN_COLORS[0]);
+    expect(columnColor(1)).not.toBe(columnColor(0));
+    expect(columnColor(COLUMN_COLORS.length)).toBe(COLUMN_COLORS[0]);
   });
 });

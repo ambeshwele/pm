@@ -221,4 +221,15 @@ describe("KanbanBoard errors", () => {
     releases[0]();
     await vi.waitFor(() => expect(sent).toEqual(["First", "Second"]));
   });
+
+  it("gives each column its own color and shows cards as draggable", async () => {
+    await renderBoard();
+    const columns = screen.getAllByTestId(/^column-/);
+    const accents = columns.map((column) => column.style.getPropertyValue("--column-accent"));
+    expect(new Set(accents).size).toBe(columns.length);
+    const card = within(columns[0]).getAllByTestId(/^card-/)[0];
+    expect(card).toHaveClass("cursor-grab");
+    await userEvent.click(within(card).getByRole("button", { name: /^edit/i }));
+    expect(card).not.toHaveClass("cursor-grab");
+  });
 });

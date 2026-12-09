@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import clsx from "clsx";
 import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
@@ -9,6 +9,7 @@ import { NewCardForm } from "@/components/NewCardForm";
 type KanbanColumnProps = {
   column: Column;
   cards: Card[];
+  accent: string;
   onRename: (columnId: string, title: string) => void;
   onAddCard: (columnId: string, title: string, details: string) => void;
   onEditCard: (cardId: string, title: string, details: string) => void;
@@ -18,6 +19,7 @@ type KanbanColumnProps = {
 export const KanbanColumn = ({
   column,
   cards,
+  accent,
   onRename,
   onAddCard,
   onEditCard,
@@ -28,16 +30,18 @@ export const KanbanColumn = ({
   return (
     <section
       ref={setNodeRef}
+      style={{ "--column-accent": accent } as CSSProperties}
+      // Capped to the viewport: the cards scroll inside, so "Add a card" stays in view.
       className={clsx(
-        "flex min-h-[520px] flex-col rounded-3xl border border-[var(--stroke)] bg-[var(--surface-strong)] p-4 shadow-[var(--shadow)] transition",
-        isOver && "ring-2 ring-[var(--accent-yellow)]"
+        "flex max-h-[calc(100vh-2rem)] min-h-[520px] flex-col rounded-3xl border border-t-4 border-[var(--stroke)] border-t-[var(--column-accent)] bg-[var(--surface-strong)] p-4 shadow-[var(--shadow)] transition",
+        isOver && "ring-2 ring-[var(--column-accent)]"
       )}
       data-testid={`column-${column.id}`}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="w-full">
           <div className="flex items-center gap-3">
-            <div className="h-2 w-10 rounded-full bg-[var(--accent-yellow)]" />
+            <div className="h-2 w-10 rounded-full bg-[var(--column-accent)]" />
             <span className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--gray-text)]">
               {cards.length} {cards.length === 1 ? "card" : "cards"}
             </span>
@@ -49,7 +53,12 @@ export const KanbanColumn = ({
           />
         </div>
       </div>
-      <div className="mt-4 flex flex-1 flex-col gap-3">
+      <div
+        className={clsx(
+          "-mx-3 mt-3 flex min-h-0 flex-col gap-3 overflow-y-auto px-3 pb-4 pt-1",
+          cards.length === 0 && "flex-1"
+        )}
+      >
         <SortableContext items={column.cardIds} strategy={verticalListSortingStrategy}>
           {cards.map((card) => (
             <KanbanCard

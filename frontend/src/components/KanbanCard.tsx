@@ -4,6 +4,10 @@ import { CSS } from "@dnd-kit/utilities";
 import clsx from "clsx";
 import { MAX_DETAILS, MAX_TITLE, type Card } from "@/lib/kanban";
 
+// Border with a heavier bottom edge and a column-colored left strip, so cards read as raised.
+export const cardSurface =
+  "rounded-2xl border border-[rgba(3,33,71,0.12)] border-b-[3px] border-b-[rgba(3,33,71,0.2)] border-l-4 border-l-[var(--column-accent)] bg-white px-4 py-4 shadow-[0_1px_2px_rgba(3,33,71,0.08),0_4px_10px_rgba(3,33,71,0.08)]";
+
 type KanbanCardProps = {
   card: Card;
   onEdit: (cardId: string, title: string, details: string) => void;
@@ -11,7 +15,7 @@ type KanbanCardProps = {
 };
 
 const smallButton =
-  "rounded-full border border-transparent px-2 py-1 text-xs font-semibold text-[var(--gray-text)] transition hover:border-[var(--stroke)] hover:text-[var(--navy-dark)]";
+  "cursor-pointer rounded-full border border-transparent px-2 py-1 text-xs font-semibold text-[var(--gray-text)] transition hover:border-[var(--stroke)] hover:text-[var(--navy-dark)]";
 
 export const KanbanCard = ({ card, onEdit, onDelete }: KanbanCardProps) => {
   const [isEditing, setIsEditing] = useState(false);
@@ -48,8 +52,9 @@ export const KanbanCard = ({ card, onEdit, onDelete }: KanbanCardProps) => {
       ref={setNodeRef}
       style={style}
       className={clsx(
-        "rounded-2xl border border-transparent bg-white px-4 py-4 shadow-[0_12px_24px_rgba(3,33,71,0.08)]",
-        "transition-all duration-150",
+        cardSurface,
+        "shrink-0 transition-all duration-150",
+        !isEditing && "cursor-grab active:cursor-grabbing",
         isDragging && "opacity-60 shadow-[0_18px_32px_rgba(3,33,71,0.16)]"
       )}
       {...dragProps}
