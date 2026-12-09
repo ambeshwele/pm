@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Logo } from "@/components/Logo";
 import { getAuthConfig, login, type AuthConfig } from "@/lib/api";
 
 type LoginFormProps = {
@@ -116,7 +117,7 @@ export const LoginForm = ({ onLogin }: LoginFormProps) => {
         className="w-full max-w-sm space-y-5 rounded-[32px] border border-[var(--stroke)] bg-white p-8 shadow-[var(--shadow)]"
       >
         <div>
-          <div className="h-2 w-10 rounded-full bg-[var(--accent-yellow)]" />
+          <Logo className="h-11 w-11" />
           <h1 className="mt-4 font-display text-3xl font-semibold text-[var(--navy-dark)]">
             Kanban Studio
           </h1>

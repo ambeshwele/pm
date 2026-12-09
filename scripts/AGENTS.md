@@ -7,7 +7,7 @@ Start and stop the app in Docker. Run from anywhere; the start scripts `cd` to t
 
 `.env` must exist in the repo root (Docker fails with "no such file" otherwise).
 
-## VPS deployment (pm.a4gtm.com, shared VPS 72.61.8.212; full guide in docs/DEPLOY.md)
+## VPS deployment (pm.a4gtm.com, shared VPS; full guide in docs/DEPLOY.md)
 
 Modelled on the A4GTM site's scripts. All run on the server from `/var/www/pm` (they `cd` to the repo root) and use `docker-compose.yml` there, which binds the app to `127.0.0.1:$PORT` (3181).
 

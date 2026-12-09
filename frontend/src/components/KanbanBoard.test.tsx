@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 const renderBoard = async () => {
-  render(<KanbanBoard onLogout={() => {}} />);
+  render(<KanbanBoard username="user" onLogout={() => {}} />);
   return (await screen.findAllByTestId(/^column-/))[0];
 };
 
@@ -36,7 +36,7 @@ describe("KanbanBoard", () => {
   });
 
   it("shows a loading state before the board arrives", () => {
-    render(<KanbanBoard onLogout={() => {}} />);
+    render(<KanbanBoard username="user" onLogout={() => {}} />);
     expect(screen.getByText(/loading board/i)).toBeInTheDocument();
   });
 
@@ -48,7 +48,6 @@ describe("KanbanBoard", () => {
     expect(savedBoards()).toHaveLength(0);
     await userEvent.tab();
     expect(input).toHaveValue("New Name");
-    expect(within(document.querySelector("header")!).getByText("New Name")).toBeInTheDocument();
     expect(lastSaved().columns[0].title).toBe("New Name");
   });
 
@@ -172,13 +171,13 @@ describe("KanbanBoard errors", () => {
   it("returns to the login form when the board load is not signed in", async () => {
     mockFetch(() => json(401, { detail: "Not signed in" }));
     const onLogout = vi.fn();
-    render(<KanbanBoard onLogout={onLogout} />);
+    render(<KanbanBoard username="user" onLogout={onLogout} />);
     await vi.waitFor(() => expect(onLogout).toHaveBeenCalled());
   });
 
   it("shows an error when the board cannot be loaded", async () => {
     mockFetch(() => new Response("Internal Server Error", { status: 500 }));
-    render(<KanbanBoard onLogout={() => {}} />);
+    render(<KanbanBoard username="user" onLogout={() => {}} />);
     expect(await screen.findByText(/could not load the board/i)).toBeInTheDocument();
   });
 
@@ -186,7 +185,7 @@ describe("KanbanBoard errors", () => {
     mockFetch((url, init) =>
       init?.method === "PUT" ? json(422, { detail: "invalid" }) : json(200, initialData)
     );
-    render(<KanbanBoard onLogout={() => {}} />);
+    render(<KanbanBoard username="user" onLogout={() => {}} />);
     await renameFirstColumn("Lost");
     expect(await screen.findByRole("alert")).toHaveTextContent(/could not be saved/i);
     expect(within(screen.getAllByTestId(/^column-/)[0]).getByLabelText("Column title")).toHaveValue(
@@ -199,7 +198,7 @@ describe("KanbanBoard errors", () => {
       init?.method === "PUT" ? json(401, { detail: "Not signed in" }) : json(200, initialData)
     );
     const onLogout = vi.fn();
-    render(<KanbanBoard onLogout={onLogout} />);
+    render(<KanbanBoard username="user" onLogout={onLogout} />);
     await renameFirstColumn("Lost");
     await vi.waitFor(() => expect(onLogout).toHaveBeenCalled());
   });
@@ -214,7 +213,7 @@ describe("KanbanBoard errors", () => {
       sent.push(JSON.parse(init.body as string).columns[0].title);
       return new Promise((resolve) => releases.push(() => resolve(json(200, {}))));
     });
-    render(<KanbanBoard onLogout={() => {}} />);
+    render(<KanbanBoard username="user" onLogout={() => {}} />);
     await renameFirstColumn("First");
     await renameFirstColumn("Second");
     await vi.waitFor(() => expect(sent).toEqual(["First"]));

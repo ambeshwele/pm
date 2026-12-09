@@ -45,3 +45,10 @@ export const dragCardToColumn = async (
   await page.mouse.move(columnBox.x + columnBox.width / 2, y, { steps: 12 });
   await page.mouse.up();
 };
+
+// Reload once pending board saves are done; reloading mid-save would trigger the
+// page's "leave site?" warning and lose the change.
+export const reloadAfterSaves = async (page: Page) => {
+  await page.waitForLoadState("networkidle");
+  await page.reload();
+};

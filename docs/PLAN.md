@@ -192,7 +192,7 @@ Tests:
 
 ## Part 11: Deploy to the VPS (pm.a4gtm.com)
 
-Run the app at https://pm.a4gtm.com on the shared VPS that hosts a4teams.com and a4gtm.com (72.61.8.212), following the A4GTM site's deployment model. Done: live since 2026-12-07 (record is Proxied through Cloudflare; certbot HTTP-01 works through it).
+Run the app at https://pm.a4gtm.com on the shared VPS that hosts a4teams.com and a4gtm.com, following the A4GTM site's deployment model. Done: live since 2026-12-07 (record is Proxied through Cloudflare; certbot HTTP-01 works through it).
 
 Approach: the VPS already runs nginx (ports 80/443, certbot) for ~25 sites and has Docker. The app container is built on the server from the git repo and bound to `127.0.0.1:3181` (next free port; 3011-3171 are taken). nginx proxies `pm.a4gtm.com` to it with a Let's Encrypt certificate. A cron job deploys new commits on `origin/main` every 5 minutes with health check and rollback. (First draft used Caddy for HTTPS; dropped because nginx already owns 80/443 on this server.)
 
@@ -213,7 +213,7 @@ Code and config:
 - [x] Update README, `docs/DEPLOY.md`, `backend/AGENTS.md`, `scripts/AGENTS.md`, CLAUDE.md
 
 On the server (user go-ahead needed; steps in `docs/DEPLOY.md`):
-- [x] Cloudflare: `A pm -> 72.61.8.212`, DNS only at first
+- [x] Cloudflare: `A pm -> <server-ip>`, DNS only at first
 - [x] Push this work to GitHub; clone to `/var/www/pm`
 - [x] Create `/var/www/pm/.env` (`ANTHROPIC_API_KEY`, `APP_USERNAME`, `APP_PASSWORD`, `SESSION_SECRET`, `PORT=3181`), mode 600
 - [x] Run `./scripts/vps-setup.sh`

@@ -9,7 +9,7 @@ afterEach(() => {
 });
 
 const openChat = async () => {
-  render(<KanbanBoard onLogout={() => {}} />);
+  render(<KanbanBoard username="user" onLogout={() => {}} />);
   await screen.findAllByTestId(/^column-/);
   await userEvent.click(screen.getByRole("button", { name: "AI chat" }));
   return screen.getByRole("complementary", { name: "AI chat" });
@@ -28,7 +28,7 @@ const chatBodies = (fetchMock: ReturnType<typeof mockBackend>["fetchMock"]) =>
 describe("ChatSidebar", () => {
   it("is hidden until opened and closes again", async () => {
     mockBackend();
-    render(<KanbanBoard onLogout={() => {}} />);
+    render(<KanbanBoard username="user" onLogout={() => {}} />);
     await screen.findAllByTestId(/^column-/);
     expect(screen.queryByRole("complementary", { name: "AI chat" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "AI chat" }));

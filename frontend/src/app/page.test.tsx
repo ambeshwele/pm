@@ -26,6 +26,7 @@ describe("Home", () => {
     mockBackend();
     render(<Home />);
     expect(await screen.findAllByTestId(/^column-/)).toHaveLength(5);
+    expect(screen.getByText("user", { selector: "span" })).toBeInTheDocument();
   });
 
   it("signs in with valid credentials", async () => {

@@ -27,5 +27,5 @@ export default function Home() {
     setUsername(null);
   };
 
-  return <KanbanBoard onLogout={handleLogout} />;
+  return <KanbanBoard username={username} onLogout={handleLogout} />;
 }

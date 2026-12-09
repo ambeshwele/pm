@@ -2,7 +2,7 @@ import { useState, type CSSProperties } from "react";
 import clsx from "clsx";
 import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import { MAX_TITLE, type Card, type Column } from "@/lib/kanban";
+import { MAX_CARDS, MAX_TITLE, type Card, type Column } from "@/lib/kanban";
 import { KanbanCard } from "@/components/KanbanCard";
 import { NewCardForm } from "@/components/NewCardForm";
 
@@ -12,6 +12,7 @@ type KanbanColumnProps = {
   accent: string;
   onRename: (columnId: string, title: string) => void;
   onAddCard: (columnId: string, title: string, details: string) => void;
+  boardFull: boolean;
   onEditCard: (cardId: string, title: string, details: string) => void;
   onDeleteCard: (columnId: string, cardId: string) => void;
 };
@@ -22,6 +23,7 @@ export const KanbanColumn = ({
   accent,
   onRename,
   onAddCard,
+  boardFull,
   onEditCard,
   onDeleteCard,
 }: KanbanColumnProps) => {
@@ -76,9 +78,13 @@ export const KanbanColumn = ({
           </div>
         )}
       </div>
-      <NewCardForm
-        onAdd={(title, details) => onAddCard(column.id, title, details)}
-      />
+      {boardFull ? (
+        <p className="mt-1 shrink-0 rounded-2xl bg-[var(--surface)] px-3 py-2 text-center text-xs font-semibold text-[var(--gray-text)]">
+          The board is full ({MAX_CARDS} cards). Remove a card to add another.
+        </p>
+      ) : (
+        <NewCardForm onAdd={(title, details) => onAddCard(column.id, title, details)} />
+      )}
     </section>
   );
 };

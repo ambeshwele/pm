@@ -7,31 +7,34 @@ import {
   PointerSensor,
   useSensor,
   useSensors,
-  closestCorners,
   pointerWithin,
+  rectIntersection,
   type CollisionDetection,
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
 import { ChatSidebar } from "@/components/ChatSidebar";
+import { Logo } from "@/components/Logo";
 import { KanbanColumn } from "@/components/KanbanColumn";
 import { KanbanCardPreview } from "@/components/KanbanCardPreview";
 import { getBoard, saveBoard, SignedOutError } from "@/lib/api";
-import { columnColor, createId, moveCard, type BoardData } from "@/lib/kanban";
+import { MAX_CARDS, columnColor, createId, moveCard, type BoardData } from "@/lib/kanban";
 
-// Drop on whatever is under the pointer (a card or a column, also an empty one). Only when
-// the pointer is over nothing, fall back to the nearest corners. closestCorners alone lets a
-// card in the next column win over the middle of a tall empty column.
+// Drop on whatever is under the pointer (a card or a column, also an empty one). When the
+// pointer is in a gap, use what the dragged card overlaps; over nothing (e.g. the header),
+// the drop does nothing. closestCorners let a card in the next column win over the middle
+// of a tall empty column, and moved cards dropped outside the board.
 const collisionDetection: CollisionDetection = (args) => {
   const hits = pointerWithin(args);
-  return hits.length > 0 ? hits : closestCorners(args);
+  return hits.length > 0 ? hits : rectIntersection(args);
 };
 
 type KanbanBoardProps = {
+  username: string;
   onLogout: () => void;
 };
 
-export const KanbanBoard = ({ onLogout }: KanbanBoardProps) => {
+export const KanbanBoard = ({ username, onLogout }: KanbanBoardProps) => {
   const [board, setBoard] = useState<BoardData | null>(null);
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
@@ -40,6 +43,7 @@ export const KanbanBoard = ({ onLogout }: KanbanBoardProps) => {
   // which would otherwise drop edits made in the meantime.
   const [chatPending, setChatPending] = useState(false);
   const saves = useRef(Promise.resolve());
+  const pendingSaves = useRef(0);
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -55,6 +59,17 @@ export const KanbanBoard = ({ onLogout }: KanbanBoardProps) => {
       setError(message);
     }
   };
+
+  // Ask before leaving the page while a change is still being saved.
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (pendingSaves.current > 0) {
+        event.preventDefault();
+      }
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, []);
 
   useEffect(() => {
     getBoard()
@@ -77,6 +92,7 @@ export const KanbanBoard = ({ onLogout }: KanbanBoardProps) => {
     setError(null);
     // One save at a time, in order, so an older board never overwrites a newer one.
     // On failure, show the stored board again so the screen matches what is saved.
+    pendingSaves.current += 1;
     saves.current = saves.current
       .then(() => saveBoard(next))
       .catch((err) => {
@@ -84,6 +100,9 @@ export const KanbanBoard = ({ onLogout }: KanbanBoardProps) => {
         if (!(err instanceof SignedOutError)) {
           return getBoard().then(setBoard).catch(showError("Could not reload the board. Please reload the page."));
         }
+      })
+      .finally(() => {
+        pendingSaves.current -= 1;
       });
   };
 
@@ -162,57 +181,37 @@ export const KanbanBoard = ({ onLogout }: KanbanBoardProps) => {
 
         {/* On large screens the page is one screen tall and the columns fill the rest of it,
             so each column scrolls its own cards and "Add a card" stays in view. */}
-        <main className="relative mx-auto flex min-h-screen max-w-[1500px] flex-col gap-10 px-6 pb-16 pt-12 lg:h-screen lg:min-h-[720px] lg:pb-6">
-          <header className="flex shrink-0 flex-col gap-6 rounded-[32px] border border-[var(--stroke)] bg-white/80 p-8 shadow-[var(--shadow)] backdrop-blur">
-            <div className="flex flex-wrap items-start justify-between gap-6">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.35em] text-[var(--gray-text)]">
-                  Single Board Kanban
-                </p>
-                <h1 className="mt-3 font-display text-4xl font-semibold text-[var(--navy-dark)]">
-                  Kanban Studio
-                </h1>
-                <p className="mt-3 max-w-xl text-sm leading-6 text-[var(--gray-text)]">
-                  Keep momentum visible. Rename columns, drag cards between stages,
-                  and capture quick notes without getting buried in settings.
-                </p>
-              </div>
-              <div className="rounded-2xl border border-[var(--stroke)] bg-[var(--surface)] px-5 py-4">
-                <p className="text-xs font-semibold uppercase tracking-[0.25em] text-[var(--gray-text)]">
-                  Focus
-                </p>
-                <p className="mt-2 text-lg font-semibold text-[var(--primary-blue)]">
-                  One board. Five columns. Zero clutter.
-                </p>
-                <div className="mt-3 flex gap-4">
-                  <button
-                    type="button"
-                    onClick={() => setChatOpen((current) => !current)}
-                    aria-expanded={chatOpen}
-                    className="text-xs font-semibold uppercase tracking-wide text-[var(--primary-blue)] hover:text-[var(--navy-dark)]"
-                  >
-                    AI chat
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onLogout}
-                    className="text-xs font-semibold uppercase tracking-wide text-[var(--primary-blue)] hover:text-[var(--navy-dark)]"
-                  >
-                    Log out
-                  </button>
+        <main className="relative mx-auto flex min-h-screen max-w-[1500px] flex-col gap-6 px-4 pb-10 pt-4 sm:px-6 sm:pt-6 lg:h-screen lg:min-h-[600px] lg:pb-6">
+          <header className="flex shrink-0 flex-col gap-3 rounded-3xl border border-[var(--stroke)] bg-white/80 px-5 py-4 shadow-[var(--shadow)] backdrop-blur">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex min-w-0 items-center gap-3">
+                <Logo />
+                <div className="min-w-0">
+                  <h1 className="font-display text-xl font-semibold leading-tight text-[var(--navy-dark)]">
+                    Kanban Studio
+                  </h1>
+                  <p className="truncate text-xs text-[var(--gray-text)]">
+                    Signed in as <span className="font-semibold text-[var(--navy-dark)]">{username}</span>
+                  </p>
                 </div>
               </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-4">
-              {board.columns.map((column, index) => (
-                <div
-                  key={column.id}
-                  className="flex items-center gap-2 rounded-full border border-[var(--stroke)] px-4 py-2 text-xs font-semibold uppercase tracking-[0.2em] text-[var(--navy-dark)]"
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setChatOpen((current) => !current)}
+                  aria-expanded={chatOpen}
+                  className="cursor-pointer rounded-full bg-[var(--secondary-purple)] px-4 py-2 text-xs font-semibold uppercase tracking-wide text-white transition hover:brightness-110"
                 >
-                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: columnColor(index) }} />
-                  {column.title}
-                </div>
-              ))}
+                  AI chat
+                </button>
+                <button
+                  type="button"
+                  onClick={onLogout}
+                  className="cursor-pointer rounded-full border border-[var(--stroke)] bg-white px-4 py-2 text-xs font-semibold uppercase tracking-wide text-[var(--navy-dark)] transition hover:border-[var(--primary-blue)] hover:text-[var(--primary-blue)]"
+                >
+                  Log out
+                </button>
+              </div>
             </div>
             {error ? (
               <p role="alert" className="text-sm font-semibold text-red-600">
@@ -246,6 +245,7 @@ export const KanbanBoard = ({ onLogout }: KanbanBoardProps) => {
                   cards={column.cardIds.map((cardId) => board.cards[cardId])}
                   onRename={handleRenameColumn}
                   onAddCard={handleAddCard}
+                  boardFull={Object.keys(board.cards).length >= MAX_CARDS}
                   onEditCard={handleEditCard}
                   onDeleteCard={handleDeleteCard}
                 />

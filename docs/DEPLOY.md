@@ -1,6 +1,6 @@
 # Deploying to the VPS (pm.a4gtm.com)
 
-Kanban Studio runs on the shared VPS that already hosts a4teams.com and a4gtm.com (72.61.8.212, Ubuntu 24.04), at **https://pm.a4gtm.com**. It follows the same model as the A4GTM site: push to GitHub and the server deploys itself.
+Kanban Studio runs on the shared VPS that already hosts a4teams.com and a4gtm.com (Ubuntu 24.04; called `<server-ip>` below), at **https://pm.a4gtm.com**. It follows the same model as the A4GTM site: push to GitHub and the server deploys itself.
 
 ## How it runs
 
@@ -31,16 +31,16 @@ In the Cloudflare dashboard for **a4gtm.com**, add a record:
 
 | Type | Name | Content | Proxy status |
 |---|---|---|---|
-| `A` | `pm` | `72.61.8.212` | **DNS only** (grey cloud) |
+| `A` | `pm` | `<server-ip>` | **DNS only** (grey cloud) |
 
 Start with **DNS only** so certbot can reach the server directly. Once HTTPS works you can switch it to **Proxied** (orange cloud) like a4gtm.com. With the proxy on, the zone's SSL/TLS mode must be **Full (strict)** or **Full**.
 
-Check: `dig +short pm.a4gtm.com` prints `72.61.8.212`.
+Check: `dig +short pm.a4gtm.com` prints `<server-ip>`.
 
 ## 2. Get the code onto the server
 
 ```bash
-ssh root@72.61.8.212
+ssh root@<server-ip>
 git clone https://github.com/ambeshwele/pm.git /var/www/pm
 cd /var/www/pm
 ```
@@ -85,7 +85,7 @@ It checks Docker, `.env` and that port 3181 is free, runs the first deploy (the 
 - Your `APP_USERNAME` / `APP_PASSWORD` works; `user` / `password` is rejected; the Turnstile check shows on the sign-in page
 - `guest` / `guest` opens a fresh sample board
 - Add a card and reload: it is still there. Ask the AI chat to move it: the board updates
-- `curl -m 5 http://72.61.8.212:3181` fails from your computer (the app only listens on 127.0.0.1)
+- `curl -m 5 http://<server-ip>:3181` fails from your computer (the app only listens on 127.0.0.1)
 - The other sites (a4teams.com, a4gtm.com) still load
 
 ## Updating
@@ -100,7 +100,7 @@ To deploy immediately: `/var/www/pm/.deploy.sh` (same as `./scripts/vps-deploy.s
 
 ## Backups and restore
 
-Backups run daily at 03:30 into `/var/www/pm/backups/app-YYYYMMDD-HHMMSS.db` (log: `backups/backup.log`). Run one by hand with `cd /var/www/pm && BACKUP_DIR=backups ./scripts/backup.sh`. Backups stay on this server for now, so a lost server loses them too; to keep a copy elsewhere: `scp -r root@72.61.8.212:/var/www/pm/backups ./pm-backups`.
+Backups run daily at 03:30 into `/var/www/pm/backups/app-YYYYMMDD-HHMMSS.db` (log: `backups/backup.log`). Run one by hand with `cd /var/www/pm && BACKUP_DIR=backups ./scripts/backup.sh`. Backups stay on this server for now, so a lost server loses them too; to keep a copy elsewhere: `scp -r root@<server-ip>:/var/www/pm/backups ./pm-backups`.
 
 Restore:
 

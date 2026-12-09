@@ -23,7 +23,7 @@ npm run test:all
 - `src/app/globals.css` - Tailwind import and color/surface CSS variables
 - `src/lib/kanban.ts` - data types, seed data and pure board logic
 - `src/components/KanbanBoard.tsx` - owns board state, drag and drop context, all mutation handlers
-- `src/components/KanbanColumn.tsx` - droppable column, `ColumnTitle` input (saves the trimmed title on blur / Enter, puts the old title back when blank; keyed by title so it resets when the board changes elsewhere), sortable card list, add-card form; accent color per column (`columnColor(index)` in `lib/kanban.ts`, passed as CSS variable `--column-accent`); on `lg` screens the page is one screen tall (`h-screen`, at least 720px) and the columns fill the space under the header; below `lg` each column is capped to the screen. Either way the card list scrolls inside the column, so "Add a card" stays right below the last card and in view
+- `src/components/KanbanColumn.tsx` - droppable column, `ColumnTitle` input (saves the trimmed title on blur / Enter, puts the old title back when blank; keyed by title so it resets when the board changes elsewhere), sortable card list, add-card form; accent color per column (`columnColor(index)` in `lib/kanban.ts`, passed as CSS variable `--column-accent`); on `lg` screens the page is one screen tall (`h-screen`, at least 600px) and the columns fill the space under the header; below `lg` each column is capped to the screen. Either way the card list scrolls inside the column, so "Add a card" stays right below the last card and in view
 - `src/components/KanbanCard.tsx` - sortable card with Edit (inline title/details form, Save / Cancel) and Remove buttons in a row below the text; details are cut to the first 50 characters (`previewDetails` in `lib/kanban.ts`, full text in the edit form and on hover) (so text keeps the full width in narrow columns); not draggable while editing; `cursor-grab` when draggable; `cardSurface` (border, heavier bottom edge, column-colored left strip) is shared with `KanbanCardPreview`
 - `src/components/KanbanCardPreview.tsx` - card rendered in the drag overlay
 - `src/components/NewCardForm.tsx` - collapsible title/details form
@@ -54,7 +54,9 @@ type BoardData = { columns: Column[]; cards: Record<string, Card> };
 - Errors: a 401 on load or save calls `onLogout` (back to the login form); a failed load shows a message instead of the board; a failed save shows an alert in the header and reloads the stored board.
 - `DndContext` with `PointerSensor` (6px activation distance) and a collision detection that uses `pointerWithin` and falls back to `closestCorners` (with `closestCorners` alone, a card in the next column beat the middle of a tall empty column); `DragOverlay` shows `KanbanCardPreview`.
 - Handlers: drag end -> `moveCard`; rename column; add card (empty details become "No details yet."); edit card; delete card.
-- Header shows column titles as pills, an "AI chat" toggle and a Log out button (`onLogout` prop).
+- Top bar (`<header>`): `Logo` (`components/Logo.tsx`, same mark as the tab icon `app/icon.svg`), the title, "Signed in as <username>" (`username` prop from `page.tsx`), an "AI chat" toggle and a Log out button (`onLogout` prop).
+- Board full: at `MAX_CARDS` (100) cards the columns show a "board is full" note instead of the add form (`boardFull` prop).
+- While a save is in flight, leaving or reloading the page asks for confirmation (`beforeunload`).
 - Renders `ChatSidebar` beside the board; `onBoardChange={setBoard}` (no PUT, the backend already saved it); `onPendingChange` makes the columns `inert` (read-only, dimmed, with a status line) while the AI answers, since its reply replaces the whole board; `waitForSaves` lets the chat wait for queued saves before sending.
 - Inputs have `maxLength` matching the backend limits (`MAX_TITLE`, `MAX_DETAILS` in `kanban.ts`, `MAX_MESSAGE` in `api.ts`).
 
