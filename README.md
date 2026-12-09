@@ -190,7 +190,7 @@ All routes are under `/api` and use JSON. Every route except `/api/health`, `/ap
 | GET | `/api/auth/me` | - | `{"username"}` or `401` |
 | GET | `/api/board` | - | The user's board |
 | PUT | `/api/board` | Board | The saved board, or `422` if invalid |
-| POST | `/api/chat` | `{"message", "history"}` | `{"reply", "board"}` (`board` is `null` when unchanged); `429` when a guest limit is reached |
+| POST | `/api/chat` | `{"message", "history"}` | `{"reply", "board"}` (`board` is `null` when unchanged); `429` when a guest limit is reached; `503` when the AI is unavailable |
 
 `history` is a list of `{"role": "user" | "assistant", "content": "..."}`.
 
