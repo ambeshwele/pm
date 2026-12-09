@@ -6,6 +6,7 @@ from app.models import Board, ChatMessage, ChatResult
 
 MODEL = "claude-opus-5-5"
 REFUSAL_REPLY = "Sorry, I can't help with that request."
+TOO_LONG_REPLY = "Sorry, that answer got too long to finish. Please try a smaller request."
 
 SYSTEM_PROMPT = """You are the assistant in a Kanban project management app. Each user message starts with the user's current board as JSON, followed by their request.
 
@@ -44,6 +45,8 @@ def chat(board: Board, message: str, history: list[ChatMessage]) -> ChatResult:
         ],
         output_format=ChatResult,
     )
+    if response.stop_reason == "max_tokens":
+        return ChatResult(reply=TOO_LONG_REPLY, board=None)
     if response.stop_reason == "refusal" or response.parsed_output is None:
         return ChatResult(reply=REFUSAL_REPLY, board=None)
     return response.parsed_output

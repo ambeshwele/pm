@@ -44,7 +44,10 @@ class LoginRequest(BaseModel):
 
 def current_user(request: Request) -> str:
     username = request.session.get("username")
-    if not username:
+    # The session can outlive its account: guests are deleted after GUEST_MAX_AGE_DAYS,
+    # and the owner's username can change in .env.
+    if not username or db.get_user_id(username) is None:
+        request.session.clear()
         raise HTTPException(status_code=401, detail="Not signed in")
     return username
 

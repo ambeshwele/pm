@@ -75,27 +75,34 @@ def delete_old_guests(days: int) -> None:
         conn.execute(f"DELETE FROM users WHERE id IN ({old_guests})")
 
 
-def record_guest_chat(user_id: int) -> None:
-    with connect() as conn:
-        conn.execute("INSERT INTO guest_chats (user_id) VALUES (?)", (user_id,))
+def reserve_guest_chat(user_id: int) -> tuple[int, int, int]:
+    """Record a guest chat and return (its row id, chats by this guest, chats by all guests
+    in the last day), both counts including this one.
 
-
-def guest_chat_counts(user_id: int) -> tuple[int, int]:
-    """Return (chats by this guest, chats by all guests in the last 24 hours)."""
+    Count and insert run in one write transaction, so parallel requests cannot all pass
+    the limit check before any of them is recorded.
+    """
     with connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row_id = conn.execute("INSERT INTO guest_chats (user_id) VALUES (?)", (user_id,)).lastrowid
         mine = conn.execute(
             "SELECT COUNT(*) FROM guest_chats WHERE user_id = ?", (user_id,)
         ).fetchone()[0]
         today = conn.execute(
             "SELECT COUNT(*) FROM guest_chats WHERE created_at > datetime('now', '-1 day')"
         ).fetchone()[0]
-    return mine, today
+    return row_id, mine, today
 
 
-def get_user_id(username: str) -> int:
+def delete_guest_chat(row_id: int) -> None:
+    with connect() as conn:
+        conn.execute("DELETE FROM guest_chats WHERE id = ?", (row_id,))
+
+
+def get_user_id(username: str) -> int | None:
     with connect() as conn:
         row = conn.execute("SELECT id FROM users WHERE username = ?", (username,)).fetchone()
-    return row[0]
+    return row[0] if row else None
 
 
 def default_board() -> Board:

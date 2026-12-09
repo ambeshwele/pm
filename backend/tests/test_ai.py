@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from app import ai, db
-from app.chat import INVALID_BOARD_NOTE
+from app.chat import AI_UNAVAILABLE, INVALID_BOARD_NOTE
 from app.models import AIBoard, ChatResult
 
 live = pytest.mark.skipif(not os.environ.get("ANTHROPIC_API_KEY"), reason="ANTHROPIC_API_KEY not set")
@@ -182,3 +182,86 @@ def test_owner_has_no_chat_limit(monkeypatch, signed_in):
     fake_ai(monkeypatch, ChatResult(reply="ok", board=None))
     monkeypatch.setattr(chat_module, "GUEST_CHAT_LIMIT", 0)
     assert chat(signed_in, "hi").status_code == 200
+
+
+def guest_chat_count():
+    with db.connect() as conn:
+        return conn.execute("SELECT COUNT(*) FROM guest_chats").fetchone()[0]
+
+
+def test_rejected_guest_chat_is_not_counted(monkeypatch, client):
+    from app import chat as chat_module
+
+    fake_ai(monkeypatch, ChatResult(reply="ok", board=None))
+    monkeypatch.setattr(chat_module, "GUEST_CHAT_LIMIT", 1)
+    guest = guest_client(client)
+    chat(guest, "one")
+    assert chat(guest, "two").status_code == 429
+    assert chat(guest, "three").status_code == 429
+    assert guest_chat_count() == 1
+
+
+def test_parallel_guest_chats_respect_the_limit(monkeypatch, client):
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    from app import chat as chat_module
+
+    messages = fake_ai(monkeypatch, ChatResult(reply="ok", board=None))
+    original_parse = messages.parse
+    monkeypatch.setattr(messages, "parse", lambda **kwargs: (time.sleep(0.2), original_parse(**kwargs))[1])
+    monkeypatch.setattr(chat_module, "GUEST_CHAT_LIMIT", 2)
+    guest = guest_client(client)
+    with ThreadPoolExecutor(6) as pool:
+        statuses = sorted(pool.map(lambda i: chat(guest, f"message {i}").status_code, range(6)))
+    assert statuses == [200, 200, 429, 429, 429, 429]
+    assert guest_chat_count() == 2
+
+
+def test_ai_error_returns_503_and_does_not_use_a_guest_message(monkeypatch, client):
+    import anthropic
+    import httpx2
+
+    def fail(**kwargs):
+        raise anthropic.APIConnectionError(request=httpx2.Request("POST", "https://api.anthropic.com"))
+
+    monkeypatch.setattr(ai, "get_client", lambda: SimpleNamespace(messages=SimpleNamespace(parse=fail)))
+    response = chat(guest_client(client), "hi")
+    assert response.status_code == 503
+    assert response.json()["detail"] == AI_UNAVAILABLE
+    assert guest_chat_count() == 0
+
+
+def test_max_tokens_returns_too_long_reply(monkeypatch, signed_in):
+    fake_ai(monkeypatch, None, stop_reason="max_tokens")
+    assert chat(signed_in, "anything").json() == {"reply": ai.TOO_LONG_REPLY, "board": None}
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda board: board["columns"].pop(),
+        lambda board: board["columns"].append({"id": "col-new", "title": "New", "cardIds": []}),
+        lambda board: board["columns"].reverse(),
+    ],
+    ids=["removed column", "added column", "reordered columns"],
+)
+def test_ai_board_with_changed_columns_is_not_saved(monkeypatch, signed_in, change):
+    before = signed_in.get("/api/board").json()
+    changed = json.loads(json.dumps(before))
+    change(changed)
+    # Keep the board otherwise valid: drop cards whose column was removed.
+    placed = {card_id for column in changed["columns"] for card_id in column["cardIds"]}
+    changed["cards"] = {key: card for key, card in changed["cards"].items() if key in placed}
+    fake_ai(monkeypatch, ChatResult(reply="Done.", board=ai_board(changed)))
+
+    response = chat(signed_in, "Change the columns")
+    assert response.json() == {"reply": "Done." + INVALID_BOARD_NOTE, "board": None}
+    assert signed_in.get("/api/board").json() == before
+
+
+def test_ai_may_rename_columns(monkeypatch, signed_in):
+    board = signed_in.get("/api/board").json()
+    board["columns"][0]["title"] = "Ideas"
+    fake_ai(monkeypatch, ChatResult(reply="Renamed.", board=ai_board(board)))
+    assert chat(signed_in, "Rename Backlog to Ideas").json()["board"] == board

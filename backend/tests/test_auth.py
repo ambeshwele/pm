@@ -8,8 +8,7 @@ def login(client, password="password"):
     return client.post("/api/auth/login", json={"username": "user", "password": password})
 
 
-def test_login_success_sets_session():
-    client = TestClient(app)
+def test_login_success_sets_session(client):
     response = login(client)
     assert response.status_code == 200
     assert response.json() == {"username": "user"}
@@ -116,6 +115,29 @@ def test_old_guests_are_deleted(client):
         guests = conn.execute("SELECT COUNT(*) FROM users WHERE username LIKE 'guest-%'").fetchone()[0]
         boards = conn.execute("SELECT COUNT(*) FROM boards").fetchone()[0]
     assert (guests, boards) == (1, 0)
+
+
+def test_session_of_deleted_guest_is_signed_out(client):
+    from app import db
+
+    guest_login(client)
+    client.get("/api/board")
+    with db.connect() as conn:
+        conn.execute("UPDATE users SET created_at = datetime('now', '-8 days') WHERE username LIKE 'guest-%'")
+    guest_login(TestClient(app))  # purges the old guest
+    assert client.get("/api/auth/me").status_code == 401
+    assert client.get("/api/board").status_code == 401
+    assert client.post("/api/chat", json={"message": "hi"}).status_code == 401
+    assert "session" not in client.cookies
+
+
+def test_session_without_account_is_signed_out(client):
+    from app import db
+
+    login(client)
+    with db.connect() as conn:
+        conn.execute("DELETE FROM users WHERE username = 'user'")
+    assert client.get("/api/board").status_code == 401
 
 
 def fake_siteverify(monkeypatch, result):
